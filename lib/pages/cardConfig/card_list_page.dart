@@ -1296,8 +1296,17 @@ class _CardListPageState extends State<CardListPage> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               child: Row(
                 children: [
+                  // 勾选框（对齐代理端：点卡片或勾选框切换选中）
+                  Icon(
+                    isSelected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                    color: isSelected ? AppColors.info : AppColors.textLight,
+                  ),
+                  const SizedBox(width: 8),
                   SizedBox(
-                    width: 32,
+                    width: 28,
                     child: Text(
                       '${index + 1}',
                       style: const TextStyle(

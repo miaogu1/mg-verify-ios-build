@@ -432,24 +432,21 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                 onSelected: _onAppSelected,
               ),
               Expanded(child: _buildList()),
+              // 分页条固定在列表下方（与开发者端一致, 不悬浮遮挡列表）
+              if (_total > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: _buildPagination(),
+                ),
+              // 批量操作条/底部操作栏固定在页面底部
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: _selected.isNotEmpty
+                    ? _buildBatchBar()
+                    : _buildBottomBar(),
+              ),
             ],
           ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 12,
-            child: _selected.isNotEmpty
-                ? _buildBatchBar()
-                : _buildBottomBar(),
-          ),
-          // 分页条（与开发者端卡密列表一致，悬浮在底部操作栏上方）
-          if (_total > 0)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 64,
-              child: _buildPagination(),
-            ),
         ],
       ),
     );
@@ -467,7 +464,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       child: ListView(
         controller: _scrollCtrl,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 6, bottom: 230),
+        padding: const EdgeInsets.only(top: 6, bottom: 16),
         children: [
           _buildPriceCard(),
           _buildListHeader(),
@@ -593,7 +590,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
             ],
           ),
           const SizedBox(height: 8),
-          // 搜索框 + 全选
+          // 搜索框 + 搜索按键（与开发者端一致）
           Row(
             children: [
               Expanded(
@@ -640,39 +637,71 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                 ),
               ),
               const SizedBox(width: 8),
+              GestureDetector(
+                onTap: _search,
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text('搜索',
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 全选工具条（与开发者端一致：勾选框全选 + 已选/共条数）
+          Row(
+            children: [
               InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: _cards.isEmpty ? null : _toggleSelectAll,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: _selected.length == _cards.length &&
-                            _cards.isNotEmpty
-                        ? AppColors.primary.withOpacity(0.12)
-                        : Colors.white.withOpacity(0.7),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.borderLight),
-                  ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(
                     children: [
                       Icon(
-                        _selected.length == _cards.length && _cards.isNotEmpty
+                        _selected.length == _cards.length &&
+                                _cards.isNotEmpty
                             ? Icons.check_box
                             : Icons.check_box_outline_blank,
-                        size: 16,
+                        size: 20,
                         color: _selected.length == _cards.length &&
                                 _cards.isNotEmpty
                             ? AppColors.primary
                             : AppColors.textLight,
                       ),
-                      const SizedBox(width: 4),
-                      const Text('全选',
-                          style: TextStyle(
-                              fontSize: 12, color: AppColors.textMain)),
+                      const SizedBox(width: 6),
+                      Text(
+                        _selected.length == _cards.length &&
+                                _cards.isNotEmpty
+                            ? '取消全选'
+                            : '全选本页',
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: _selected.length == _cards.length &&
+                                    _cards.isNotEmpty
+                                ? AppColors.primary
+                                : AppColors.textMain),
+                      ),
                     ],
                   ),
                 ),
+              ),
+              const Spacer(),
+              Text(
+                _selected.isEmpty
+                    ? '本页共 ${_cards.length} 条'
+                    : '已选 ${_selected.length} 条',
+                style:
+                    const TextStyle(fontSize: 12, color: AppColors.textLight),
               ),
             ],
           ),
@@ -1022,8 +1051,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                             children: [
                               Text(
                                 cardText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 14,
                                   color: expired
