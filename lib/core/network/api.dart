@@ -664,6 +664,15 @@ class Api {
   static Future<Map<String, dynamic>> getCardList(Map<String, dynamic> data) =>
       _client.request(url: '/single', method: 'GET', data: data);
 
+  /// 导出单码卡密（role=other 仅代理生成的卡，服务端按 create_role=1 精确筛选）
+  static Future<Map<String, dynamic>> getSingleExport(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/single/export', method: 'GET', data: data);
+
+  /// 单码卡密详情（含 fromTime/endTime/lastLoginTime 完整字段）
+  static Future<Map<String, dynamic>> getCardInfo(String cardId) =>
+      _client.request(url: '/single/info/$cardId', method: 'GET');
+
   /// 获取会员应用卡密列表
   static Future<Map<String, dynamic>> getVipCardList(
           Map<String, dynamic> data) =>

@@ -101,13 +101,7 @@ class _CardListPageState extends State<CardListPage> {
       List<Map<String, dynamic>> src) {
     switch (_searchField) {
       case 'agent':
-        return src
-            .where((c) =>
-                ((c['agentName'] ?? c['agent_name'] ?? '') )
-                    .toString()
-                    .trim()
-                    .isNotEmpty)
-            .toList();
+        return src.where(_isAgentCard).toList();
       case 'remark':
         return src
             .where((c) => (c['mark'] ?? '').toString().trim().isNotEmpty)
@@ -116,12 +110,66 @@ class _CardListPageState extends State<CardListPage> {
     return src;
   }
 
+  /// 代理生成的卡密（单码应用、未输关键词）：
+  /// 服务端列表的 agentName 筛选用 create_id 联查代理表（开发者 ID 会撞代理 ID,
+  /// 开发者卡被误标代理名一起返回），无法精确筛「代理生成的」。
+  /// 改走导出接口 role=other（服务端按 create_role=1 精确筛选, 无 redis 在线查询压力）,
+  /// 一次拉全后本地分页。导出无 fromTime/endTime/lastLoginTime, 展开详情时再按卡补齐。
+  Future<void> _loadAgentCards(int request) async {
+    final res = await Api.getSingleExport({
+      'appId': _appId,
+      'count': 50000,
+      'role': 'other',
+      'sort': 'desc',
+      'isUsed': '',
+      'status': '',
+      'type': '',
+      'unit': '',
+    });
+    if (!mounted || request != _listRequest) return;
+    dynamic data = res['data'] ?? res;
+    List<Map<String, dynamic>> list = [];
+    if (data is List) {
+      list = data
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+    for (final c in list) {
+      c['createRole'] = 1;
+    }
+    if (_searchKeyword.isNotEmpty) {
+      // 兜底: 导出模式理论上无关键词, 保险起见按卡号过滤
+      list = list
+          .where((c) => (c['card'] ?? '')
+              .toString()
+              .contains(_searchKeyword))
+          .toList();
+    }
+    final total = list.length;
+    final start = (_current - 1) * _pagesSize;
+    final page = list.skip(start).take(_pagesSize).toList();
+    if (mounted) {
+      setState(() {
+        _cardList = page;
+        _total = total;
+        _totalPages = (total / _pagesSize).ceil().clamp(1, 1 << 31);
+        if (_current > _totalPages) _current = _totalPages;
+      });
+      if (total == 0 && _current == 1) showToast('当前没有代理生成的卡密');
+    }
+  }
+
   /// 加载卡密列表
   Future<void> _loadCardList() async {
     if (!mounted) return;
     final request = ++_listRequest;
     setState(() => _loading = true);
     try {
+      if (_searchField == 'agent' && _appType == 0) {
+        await _loadAgentCards(request);
+        return;
+      }
       final searchData = <String, dynamic>{
         'current': _current,
         'pagesSize': _pagesSize,
@@ -222,15 +270,44 @@ class _CardListPageState extends State<CardListPage> {
     }
   }
 
+  /// 已补齐详情的卡密ID（代理导出模式展开时按卡拉取完整字段）
+  final Set<String> _infoFetched = {};
+
   /// 切换卡密详情展开/收起
   void _toggleDetail(dynamic cardId) {
+    final expanding = !_expandedCards.contains(cardId);
     setState(() {
-      if (_expandedCards.contains(cardId)) {
+      if (!expanding) {
         _expandedCards.remove(cardId);
       } else {
         _expandedCards.add(cardId);
       }
     });
+    if (expanding) _enrichCardInfo(cardId);
+  }
+
+  /// 代理导出的卡缺 fromTime/endTime/lastLoginTime, 展开时按单卡详情接口补齐
+  Future<void> _enrichCardInfo(dynamic cardId) async {
+    final key = cardId.toString();
+    final idx = _cardList
+        .indexWhere((c) => (c['id'] ?? '').toString() == key);
+    if (idx < 0) return;
+    final card = _cardList[idx];
+    if (_infoFetched.contains(key) ||
+        (card['fromTime'] != null && card['endTime'] != null)) {
+      return;
+    }
+    _infoFetched.add(key);
+    try {
+      final res = await Api.getCardInfo(key);
+      final data = res['data'];
+      final info = data is Map ? data['card'] : null;
+      if (info is Map && mounted) {
+        setState(() {
+          _cardList[idx].addAll(info.cast<String, dynamic>());
+        });
+      }
+    } catch (_) {}
   }
 
   /// 切换卡密选中状态
@@ -694,13 +771,29 @@ class _CardListPageState extends State<CardListPage> {
     return parsed.isBefore(DateTime.now());
   }
 
-  /// 创建人名称: 服务端联查 anc_agent 返回 agentName(代理昵称);
-  /// 空 = 开发者本人创建。兼容不同部署版本的键名(agentName/agent_name/nickname)。
+  /// 是否代理生成的卡: createRole=1 代理 / 0 开发者本人。
+  /// 服务端 agentName 联查用 create_id 撞代理表 ID, 开发者卡可能误标代理名,
+  /// 所以必须以 createRole 为准(缺该字段时退回 agentName 判断)。
+  bool _isAgentCard(Map<String, dynamic> card) {
+    final role = card['createRole'];
+    if (role != null) return role.toString() == '1';
+    final agent = (card['agentName'] ??
+            card['agent_name'] ??
+            '')
+        .toString()
+        .trim();
+    return agent.isNotEmpty;
+  }
+
+  /// 创建人名称: createRole=0 开发者本人 / =1 代理昵称(兼容 agentName/agent_name 键)。
   String _creatorName(Map<String, dynamic> card) {
+    final role = card['createRole'];
+    if (role != null && role.toString() == '0') return '开发者本人';
     for (final k in const ['agentName', 'agent_name', 'nickname', 'creator']) {
       final v = (card[k] ?? '').toString().trim();
       if (v.isNotEmpty) return v;
     }
+    if (role != null && role.toString() == '1') return '代理';
     return '开发者本人';
   }
 
@@ -714,12 +807,14 @@ class _CardListPageState extends State<CardListPage> {
     parts.add('状态:$status');
     if (mark.isNotEmpty) parts.add('备注:$mark');
     if (mac.isNotEmpty) parts.add('设备码:$mac');
-    final agent = (card['agentName'] ??
-            card['agent_name'] ??
-            '')
-        .toString()
-        .trim();
-    if (agent.isNotEmpty) parts.add('创建人:$agent');
+    if (_isAgentCard(card)) {
+      final agent = (card['agentName'] ??
+              card['agent_name'] ??
+              '')
+          .toString()
+          .trim();
+      parts.add('创建人:${agent.isEmpty ? '代理' : agent}');
+    }
     return parts.join(' · ');
   }
 
@@ -904,7 +999,7 @@ class _CardListPageState extends State<CardListPage> {
                     ? '输入卡号搜索'
                     : (_searchField == 'remark'
                         ? '输入备注搜索'
-                        : '输入代理名搜索'),
+                        : '代理卡密列表（可输卡号过滤）'),
                 hintStyle: const TextStyle(
                     fontSize: 13, color: AppColors.textLight),
                 prefixIcon: const Icon(Icons.search,
