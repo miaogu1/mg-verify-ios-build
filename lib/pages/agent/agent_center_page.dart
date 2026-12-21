@@ -539,7 +539,6 @@ class _AgentListTabState extends State<AgentListTab> {
               ? const Center(child: CircularProgressIndicator())
               : RefreshIndicator(
                   onRefresh: () {
-                    _page = 1;
                     return _load();
                   },
                   child: _agents.isEmpty
