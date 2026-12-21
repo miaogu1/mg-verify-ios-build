@@ -137,6 +137,87 @@ class _CardListPageState extends State<CardListPage> {
     _cardList = _fullList.skip(start).take(_pagesSize).toList();
   }
 
+  /// 本地过滤模式：逐页拉取全部卡密（每页 100，不一次传超大 pagesSize，
+  /// 避免服务端对每张卡查 redis 超时导致"获取卡密列表失败"），
+  /// 然后按返回数据里的 online / agentName / mark 字段本地过滤并本地分页。
+  Future<void> _loadClientModeList(int request) async {
+    final fetched = <Map<String, dynamic>>[];
+    int total = 0;
+    const pageSize = 100;
+    for (int page = 1; page <= 200; page++) {
+      final query = <String, dynamic>{
+        'current': page,
+        'pagesSize': pageSize,
+        'appId': _appId,
+        'card': _searchField == 'online' ? _searchKeyword : '',
+        'expireStatus': 'all',
+        'cardType': 9,
+      };
+      Map<String, dynamic> res;
+      if (_appType == 1) {
+        query['isUsed'] = 3;
+        query['isDisable'] = 3;
+        res = await Api.getVipCardList(query);
+      } else {
+        query['cardDisable'] = 3;
+        query['cardIsUsed'] = 3;
+        query['cardOnline'] = 3; // 拉全部，在线判断交给数据里的 online 字段
+        res = await Api.getCardList(query);
+      }
+      if (!mounted || request != _listRequest) return;
+      dynamic data = res['data'] ?? res;
+      List<Map<String, dynamic>> pageList = [];
+      if (_appType == 1) {
+        if (data is Map && data['list'] is List) {
+          pageList = (data['list'] as List)
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList();
+          total = int.tryParse((data['count'] ?? 0).toString()) ?? 0;
+        }
+      } else {
+        if (data is List) {
+          pageList = data
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList();
+          total = pageList.length;
+        } else if (data is Map && data['data'] is List) {
+          pageList = (data['data'] as List)
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList();
+          total = int.tryParse((data['total'] ?? 0).toString()) ?? 0;
+          _onlineCount =
+              int.tryParse((data['onlineCount'] ?? 0).toString()) ?? 0;
+        }
+      }
+      fetched.addAll(pageList);
+      // 拉完（本页不满 / 已到总数 / 返回空）就停
+      if (pageList.isEmpty || pageList.length < pageSize) break;
+      if (total > 0 && fetched.length >= total) break;
+    }
+
+    _fullList = _applyClientFilter(fetched);
+    // 兜底：服务端未返回 online 字段时（无法本地判断在线），显示全部避免误判为空
+    if (_searchField == 'online' &&
+        _fullList.isEmpty &&
+        fetched.isNotEmpty &&
+        fetched.every((c) =>
+            c['online'] == null && c['Online'] == null)) {
+      _fullList = fetched;
+    }
+
+    if (mounted) {
+      setState(() {
+        _total = _fullList.length;
+        _totalPages = (_total / _pagesSize).ceil().clamp(1, 1 << 31);
+        if (_current > _totalPages) _current = _totalPages;
+        _applyClientPage();
+      });
+    }
+  }
+
   /// 加载卡密列表
   Future<void> _loadCardList() async {
     if (!mounted) return;
@@ -144,6 +225,10 @@ class _CardListPageState extends State<CardListPage> {
     setState(() => _loading = true);
     _clientMode = _clientFilterActive;
     try {
+      if (_clientMode) {
+        await _loadClientModeList(request);
+        return;
+      }
       final searchData = <String, dynamic>{
         'current': _current,
         'pagesSize': _pagesSize,
@@ -156,7 +241,7 @@ class _CardListPageState extends State<CardListPage> {
       };
       // 按搜索字段填充对应查询参数
       if (_searchKeyword.isNotEmpty) {
-        if (_searchField == 'card' || _searchField == 'online') {
+        if (_searchField == 'card') {
           searchData['card'] = _searchKeyword;
         } else if (_searchField == 'remark') {
           searchData['cardMark'] = _searchKeyword;
@@ -164,19 +249,7 @@ class _CardListPageState extends State<CardListPage> {
           searchData['agentName'] = _searchKeyword;
         }
       }
-      if (_clientMode) {
-        // 本地过滤模式：一次拉全量（不带筛选条件），App 端过滤后本地分页。
-        // 服务端 /single 的 cardOnline 是分页后才过滤（会误判"没有数据"），
-        // /recharge 不支持 agentName/cardMark，必须这样做。
-        searchData['current'] = 1;
-        searchData['pagesSize'] = 100000;
-        if (_searchField == 'online') {
-          // 卡号关键词仍交给服务端（LIKE 条件在分页前，不影响结果）
-          searchData['card'] = _searchKeyword;
-        }
-      } else if (_searchField == 'remark' || _searchField == 'agent') {
-        // 有关键词时走服务端 LIKE 筛选（条件在分页前，结果正确）
-      }
+      // 代理/备注有关键词时走服务端 LIKE 筛选（条件在分页前，结果正确）
       Map<String, dynamic> res;
       if (_appType == 1) {
         // 会员应用
@@ -187,8 +260,6 @@ class _CardListPageState extends State<CardListPage> {
         // 单码应用
         searchData['cardDisable'] = 3;
         searchData['cardIsUsed'] = 3;
-        // 在线筛选（服务端语义：Online=0 在线 / 1 离线）→ cardOnline=0 仅在线，3 全部
-        searchData['cardOnline'] = _searchField == 'online' ? 0 : 3;
         res = await Api.getCardList(searchData);
       }
 
@@ -225,19 +296,9 @@ class _CardListPageState extends State<CardListPage> {
         }
       }
 
-      if (_clientMode) {
-        // 本地过滤 + 本地分页
-        _fullList = _applyClientFilter(list);
-        total = _fullList.length;
-      }
-
       if (mounted) {
         setState(() {
-          if (_clientMode) {
-            _applyClientPage();
-          } else {
-            _cardList = list;
-          }
+          _cardList = list;
           _total = total;
           _totalPages =
               (_total / _pagesSize).ceil().clamp(1, 1 << 31);
