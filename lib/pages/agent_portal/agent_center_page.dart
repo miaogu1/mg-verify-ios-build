@@ -12,6 +12,8 @@ import '../../providers/auth_provider.dart';
 import '../../services/remote_update_service.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/remote_dialog.dart';
+import '../mine/about_page.dart';
+import '../settings/settings_page.dart';
 import 'agent_common.dart';
 
 /// 代理端个人中心（对应网页端 /agt/center）
@@ -483,7 +485,21 @@ class _AgentPortalCenterPageState extends State<AgentPortalCenterPage> {
             value: _str('wxUid').isEmpty ? '未绑定' : '已绑定',
           ),
           _menuLine(),
+          _menuItem(
+            Icons.settings_outlined,
+            '设置',
+            () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SettingsPage())),
+          ),
+          _menuLine(),
           _buildUpdateCheck(),
+          _menuLine(),
+          _menuItem(
+            Icons.info_outline,
+            '关于我们',
+            () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AboutPage())),
+          ),
           _menuLine(),
           _menuItem(
             Icons.logout,

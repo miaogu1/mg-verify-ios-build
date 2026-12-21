@@ -432,12 +432,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                 onSelected: _onAppSelected,
               ),
               Expanded(child: _buildList()),
-              // 分页条固定在列表下方（与开发者端一致, 不悬浮遮挡列表）
-              if (_total > 0)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                  child: _buildPagination(),
-                ),
               // 批量操作条/底部操作栏固定在页面底部
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -496,6 +490,13 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                 ),
               ),
             const SizedBox(height: 8),
+          ],
+          if (_total > 0) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildPagination(),
+            ),
           ],
         ],
       ),
@@ -657,55 +658,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
             ],
           ),
           const SizedBox(height: 8),
-          // 全选工具条（与开发者端一致：勾选框全选 + 已选/共条数）
-          Row(
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: _cards.isEmpty ? null : _toggleSelectAll,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _selected.length == _cards.length &&
-                                _cards.isNotEmpty
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
-                        size: 20,
-                        color: _selected.length == _cards.length &&
-                                _cards.isNotEmpty
-                            ? AppColors.primary
-                            : AppColors.textLight,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _selected.length == _cards.length &&
-                                _cards.isNotEmpty
-                            ? '取消全选'
-                            : '全选本页',
-                        style: TextStyle(
-                            fontSize: 13,
-                            color: _selected.length == _cards.length &&
-                                    _cards.isNotEmpty
-                                ? AppColors.primary
-                                : AppColors.textMain),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Text(
-                _selected.isEmpty
-                    ? '本页共 ${_cards.length} 条'
-                    : '已选 ${_selected.length} 条',
-                style:
-                    const TextStyle(fontSize: 12, color: AppColors.textLight),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
           // 筛选：卡密类型 + 卡密状态（与网页端一致）
           Row(
             children: [
@@ -734,8 +686,52 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          _buildSelectAllBar(),
         ],
       ),
+    );
+  }
+
+  Widget _buildSelectAllBar() {
+    final allChecked = _selected.length == _cards.length && _cards.isNotEmpty;
+    return Row(
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: _cards.isEmpty ? null : _toggleSelectAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(
+                  allChecked
+                      ? Icons.check_box
+                      : Icons.check_box_outline_blank,
+                  size: 20,
+                  color: allChecked ? AppColors.primary : AppColors.textLight,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  allChecked ? '取消全选' : '全选本页',
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: allChecked
+                          ? AppColors.primary
+                          : AppColors.textMain),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Spacer(),
+        Text(
+          _selected.isEmpty
+              ? '本页共 ${_cards.length} 条'
+              : '已选 ${_selected.length} 条',
+          style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+        ),
+      ],
     );
   }
 

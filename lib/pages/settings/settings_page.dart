@@ -94,14 +94,6 @@ class SettingsPage extends StatelessWidget {
             onTap: () =>
                 _request(Permission.locationWhenInUse, '定位'),
           ),
-          const SizedBox(height: 8),
-          const _SectionTitle('关于'),
-          MenuItem(
-            title: '关于我们',
-            desc: '公司信息与联系方式',
-            icon: Icons.info_outline,
-            onTap: () => showToast('联系方式见「关于我们」页面'),
-          ),
           const SizedBox(height: 24),
             ],
           ),

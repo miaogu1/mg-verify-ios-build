@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
@@ -28,6 +30,24 @@ class _AgentLevelPageState extends State<AgentLevelPage> {
   // 代理审批
   List<Map<String, dynamic>> _applyList = [];
   bool _loadingApply = true;
+  Timer? _applyTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // 代理审批列表自动刷新，避免新申请必须手动下拉才出现。
+    _applyTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && _appId != null && _appId!.isNotEmpty) {
+        _loadApply(silent: true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _applyTimer?.cancel();
+    super.dispose();
+  }
 
   /// 切换应用后同时刷新两个 Tab
   void _onAppSelected(String? id, String name) {
@@ -71,10 +91,11 @@ class _AgentLevelPageState extends State<AgentLevelPage> {
   }
 
   /// 代理审批列表（GET /agent/common/apply/list/{appId}）
-  Future<void> _loadApply() async {
+  Future<void> _loadApply({bool silent = false}) async {
     final appId = _appId;
     if (appId == null || appId.isEmpty) return;
-    setState(() => _loadingApply = true);
+    if (silent && _loadingApply) return;
+    if (!silent) setState(() => _loadingApply = true);
     try {
       final res = await Api.agentApplyList(appId);
       if (res['code'] == 1 && res['data'] is List) {
@@ -92,7 +113,7 @@ class _AgentLevelPageState extends State<AgentLevelPage> {
         if (mounted) setState(() => _loadingApply = false);
       }
     } catch (_) {
-      if (mounted) setState(() => _loadingApply = false);
+      if (mounted && !silent) setState(() => _loadingApply = false);
     }
   }
 

@@ -436,7 +436,7 @@ class _MemberCodeListState extends State<_MemberCodeList> {
             ],
           ),
           const SizedBox(height: 8),
-          // 搜索框 + 全选
+          // 搜索框 + 搜索按键
           Row(
             children: [
               Expanded(
@@ -483,36 +483,21 @@ class _MemberCodeListState extends State<_MemberCodeList> {
                 ),
               ),
               const SizedBox(width: 8),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: _list.isEmpty ? null : _toggleSelectAll,
+              GestureDetector(
+                onTap: _search,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: _selected.length == _list.length && _list.isNotEmpty
-                        ? AppColors.primary.withOpacity(0.12)
-                        : Colors.white.withOpacity(0.7),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.borderLight),
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _selected.length == _list.length && _list.isNotEmpty
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
-                        size: 16,
-                        color: _selected.length == _list.length && _list.isNotEmpty
-                            ? AppColors.primary
-                            : AppColors.textLight,
-                      ),
-                      const SizedBox(width: 4),
-                      const Text('全选',
-                          style: TextStyle(
-                              fontSize: 12, color: AppColors.textMain)),
-                    ],
-                  ),
+                  child: const Text('搜索',
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600)),
                 ),
               ),
             ],
@@ -546,8 +531,52 @@ class _MemberCodeListState extends State<_MemberCodeList> {
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          _buildSelectAllBar(),
         ],
       ),
+    );
+  }
+
+  Widget _buildSelectAllBar() {
+    final allChecked = _selected.length == _list.length && _list.isNotEmpty;
+    return Row(
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: _list.isEmpty ? null : _toggleSelectAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(
+                  allChecked
+                      ? Icons.check_box
+                      : Icons.check_box_outline_blank,
+                  size: 20,
+                  color: allChecked ? AppColors.primary : AppColors.textLight,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  allChecked ? '取消全选' : '全选本页',
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: allChecked
+                          ? AppColors.primary
+                          : AppColors.textMain),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Spacer(),
+        Text(
+          _selected.isEmpty
+              ? '本页共 ${_list.length} 条'
+              : '已选 ${_selected.length} 条',
+          style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+        ),
+      ],
     );
   }
 

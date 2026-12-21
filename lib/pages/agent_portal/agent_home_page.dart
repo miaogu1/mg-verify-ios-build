@@ -8,8 +8,6 @@ import '../../services/remote_update_service.dart';
 import '../../widgets/feedback_panel.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/remote_dialog.dart';
-import '../mine/about_page.dart';
-import '../settings/settings_page.dart';
 import 'agent_common.dart';
 
 /// 代理端首页（对应网页端 /agt/agent-home）
@@ -386,13 +384,6 @@ class _AgentHomePageState extends State<AgentHomePage> {
           () => _push('/agentRecharge')),
       _GridItem('订单历史', Icons.receipt_long_outlined, g[7],
           () => _push('/agentOrders')),
-      // 设置 / 关于我们（与开发者端「我的」页一致，功能全量搬运）
-      _GridItem('设置', Icons.settings_outlined, g[0],
-          () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsPage()))),
-      _GridItem('关于我们', Icons.info_outline, g[1],
-          () => Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => const AboutPage()))),
     ];
     final rows = <Widget>[];
     for (var r = 0; r < items.length; r += 4) {

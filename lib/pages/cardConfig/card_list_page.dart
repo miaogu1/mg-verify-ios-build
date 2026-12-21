@@ -1305,16 +1305,6 @@ class _CardListPageState extends State<CardListPage> {
                     color: isSelected ? AppColors.info : AppColors.textLight,
                   ),
                   const SizedBox(width: 8),
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      '${index + 1}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textMain,
-                      ),
-                    ),
-                  ),
                   Expanded(
                     child: Row(
                       children: [

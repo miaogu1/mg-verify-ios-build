@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1350,6 +1351,24 @@ class AgentApplyTab extends StatefulWidget {
 class _AgentApplyTabState extends State<AgentApplyTab> {
   List<Map<String, dynamic>> _list = [];
   bool _loading = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selectedAppId != null) _load();
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && widget.selectedAppId != null) {
+        _load(silent: true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(AgentApplyTab old) {
@@ -1359,9 +1378,9 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
     if (widget.selectedAppId == null) return;
-    setState(() => _loading = true);
+    if (!silent) setState(() => _loading = true);
     try {
       final res = await Api.getAgentApplyList(
           {'current': 1, 'pagesSize': 50, 'appId': widget.selectedAppId});
@@ -1372,13 +1391,13 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
                   .map((e) => e.cast<String, dynamic>())
                   .toList()
             : <Map<String, dynamic>>[];
-        setState(() => _list = list);
+        if (mounted) setState(() => _list = list);
       }
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
       }
-      showToast('申请列表加载失败');
+      if (!silent) showToast('申请列表加载失败');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
