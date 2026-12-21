@@ -35,7 +35,7 @@ class _CardListPageState extends State<CardListPage> {
 
   // 搜索
   final _searchCtrl = TextEditingController();
-  String _searchField = 'card'; // card|remark|agent
+  String _searchField = 'card'; // card|remark|agent|online
   String _searchKeyword = '';
 
   // 批量操作
@@ -105,6 +105,13 @@ class _CardListPageState extends State<CardListPage> {
       case 'remark':
         return src
             .where((c) => (c['mark'] ?? '').toString().trim().isNotEmpty)
+            .toList();
+      case 'online':
+        // 服务端已按 cardOnline=0 过滤；这里用本页数据自带 online 字段
+        // (0=在线/1=离线) 再兜底一次，字段缺失时不过滤防误空
+        return src
+            .where((c) => c['online'] == null ||
+                c['online'].toString() == '0')
             .toList();
     }
     return src;
@@ -182,9 +189,11 @@ class _CardListPageState extends State<CardListPage> {
       };
       // 按搜索字段填充对应查询参数（全部走服务端正常分页，不做跨页拉取）：
       // - 卡号：输入关键词 LIKE 搜那张卡
-      // - 代理/备注：空关键词传 % 通配筛"代理生成的 / 带备注的"（LIKE 条件在分页前）
+      // - 备注：空关键词传 % 通配筛"带备注的"（LIKE 条件在分页前）
+      // - 在线：cardOnline=0，与网页端「在线状态-在线」完全同参数（0=在线/1=离线/3=全部），
+      //   服务端逐卡查 redis 判在线并返回 online 字段，本地再按 online 二次过滤
       if (_searchKeyword.isNotEmpty) {
-        if (_searchField == 'card') {
+        if (_searchField == 'card' || _searchField == 'online') {
           searchData['card'] = _searchKeyword;
         } else if (_searchField == 'remark') {
           searchData['cardMark'] = _searchKeyword;
@@ -206,7 +215,8 @@ class _CardListPageState extends State<CardListPage> {
         // 单码应用
         searchData['cardDisable'] = 3;
         searchData['cardIsUsed'] = 3;
-        searchData['cardOnline'] = 3;
+        // 在线筛选: 0=在线(与网页端一致) / 3=全部
+        searchData['cardOnline'] = _searchField == 'online' ? 0 : 3;
         res = await Api.getCardList(searchData);
       }
 
@@ -249,11 +259,18 @@ class _CardListPageState extends State<CardListPage> {
       if (mounted) {
         setState(() {
           _cardList = list;
+          // 在线模式 total 保持服务端全量数(先分页后筛在线, 与网页端一致),
+          // 翻页可继续看其他页的在线卡
           _total = total;
           _totalPages =
               (_total / _pagesSize).ceil().clamp(1, 1 << 31);
           if (_current > _totalPages) _current = _totalPages;
         });
+        if (_searchField == 'online' && list.isEmpty && _current == 1) {
+          showToast(_onlineCount > 0
+              ? '第1页没有在线卡密，可翻页查看其他页（在线 $_onlineCount 人）'
+              : '当前没有在线的卡密（客户端保持登录心跳才会在线）');
+        }
       }
     } catch (_) {
       if (!mounted || request != _listRequest) return;
@@ -776,7 +793,9 @@ class _CardListPageState extends State<CardListPage> {
   /// 所以必须以 createRole 为准(缺该字段时退回 agentName 判断)。
   bool _isAgentCard(Map<String, dynamic> card) {
     final role = card['createRole'];
-    if (role != null) return role.toString() == '1';
+    // 创建人不是开发者本人的卡都算代理生成的（服务端 create_role:
+    // 0=开发者本人制卡, 非 0=代理制卡）
+    if (role != null) return role.toString() != '0';
     final agent = (card['agentName'] ??
             card['agent_name'] ??
             '')
@@ -785,15 +804,22 @@ class _CardListPageState extends State<CardListPage> {
     return agent.isNotEmpty;
   }
 
-  /// 创建人名称: createRole=0 开发者本人 / =1 代理昵称(兼容 agentName/agent_name 键)。
+  /// 创建人名称: createRole=0 开发者本人 / 非 0 代理昵称(兼容 agentName/agent_name 键,
+  /// 代理昵称缺失时兜底显示「代理」)。
   String _creatorName(Map<String, dynamic> card) {
     final role = card['createRole'];
-    if (role != null && role.toString() == '0') return '开发者本人';
-    for (final k in const ['agentName', 'agent_name', 'nickname', 'creator']) {
-      final v = (card[k] ?? '').toString().trim();
-      if (v.isNotEmpty) return v;
+    final isDev = role != null && role.toString() == '0';
+    if (!isDev) {
+      for (final k in const ['agentName', 'agent_name', 'nickname', 'creator']) {
+        final v = (card[k] ?? '').toString().trim();
+        if (v.isNotEmpty) return v;
+      }
+      return '代理';
     }
-    if (role != null && role.toString() == '1') return '代理';
+    for (final k in const ['nickname', 'creator']) {
+      final v = (card[k] ?? '').toString().trim();
+      if (v.isNotEmpty && role == null) return v;
+    }
     return '开发者本人';
   }
 
@@ -976,6 +1002,8 @@ class _CardListPageState extends State<CardListPage> {
                   const DropdownMenuItem(value: 'card', child: Text('卡号')),
                   const DropdownMenuItem(value: 'remark', child: Text('备注')),
                   const DropdownMenuItem(value: 'agent', child: Text('代理')),
+                  if (_appType == 0)
+                    const DropdownMenuItem(value: 'online', child: Text('在线')),
                 ],
                 onChanged: (v) {
                   if (v == null || v == _searchField) return;
@@ -999,7 +1027,9 @@ class _CardListPageState extends State<CardListPage> {
                     ? '输入卡号搜索'
                     : (_searchField == 'remark'
                         ? '输入备注搜索'
-                        : '代理卡密列表（可输卡号过滤）'),
+                        : (_searchField == 'online'
+                            ? '在线卡密列表（可输卡号过滤）'
+                            : '代理卡密列表（可输卡号过滤）')),
                 hintStyle: const TextStyle(
                     fontSize: 13, color: AppColors.textLight),
                 prefixIcon: const Icon(Icons.search,
