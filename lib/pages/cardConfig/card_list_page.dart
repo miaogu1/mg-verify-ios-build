@@ -35,7 +35,7 @@ class _CardListPageState extends State<CardListPage> {
 
   // 搜索
   final _searchCtrl = TextEditingController();
-  String _searchField = 'card'; // card|remark|agent
+  String _searchField = 'card'; // card|remark|agent|online
   String _searchKeyword = '';
 
   // 批量操作
@@ -113,12 +113,21 @@ class _CardListPageState extends State<CardListPage> {
       };
       // 按搜索字段填充对应查询参数
       if (_searchKeyword.isNotEmpty) {
-        if (_searchField == 'card') {
+        if (_searchField == 'card' || _searchField == 'online') {
           searchData['card'] = _searchKeyword;
         } else if (_searchField == 'remark') {
           searchData['cardMark'] = _searchKeyword;
         } else if (_searchField == 'agent') {
           searchData['agentName'] = _searchKeyword;
+        }
+      } else if (_searchField == 'remark' || _searchField == 'agent') {
+        // 未输入关键词时用服务端 LIKE 通配 % 筛选：
+        // 代理模式 → 全部代理生成的卡密（agent 表 nickname 非空）
+        // 备注模式 → 全部带备注的卡密（mark 非空）
+        if (_searchField == 'remark') {
+          searchData['cardMark'] = '%';
+        } else {
+          searchData['agentName'] = '%';
         }
       }
       Map<String, dynamic> res;
@@ -131,7 +140,8 @@ class _CardListPageState extends State<CardListPage> {
         // 单码应用
         searchData['cardDisable'] = 3;
         searchData['cardIsUsed'] = 3;
-        searchData['cardOnline'] = 3;
+        // 在线筛选（服务端语义：Online=0 在线 / 1 离线）→ cardOnline=0 仅在线，3 全部
+        searchData['cardOnline'] = _searchField == 'online' ? 0 : 3;
         res = await Api.getCardList(searchData);
       }
 
@@ -832,12 +842,21 @@ class _CardListPageState extends State<CardListPage> {
                 isDense: true,
                 style: const TextStyle(
                     fontSize: 13, color: AppColors.textMain),
-                items: const [
-                  DropdownMenuItem(value: 'card', child: Text('卡号')),
-                  DropdownMenuItem(value: 'remark', child: Text('备注')),
-                  DropdownMenuItem(value: 'agent', child: Text('代理')),
+                items: [
+                  const DropdownMenuItem(value: 'card', child: Text('卡号')),
+                  const DropdownMenuItem(value: 'remark', child: Text('备注')),
+                  const DropdownMenuItem(value: 'agent', child: Text('代理')),
+                  // 在线筛选仅单码应用支持（会员接口无在线字段）
+                  if (_appType != 1)
+                    const DropdownMenuItem(value: 'online', child: Text('在线')),
                 ],
-                onChanged: (v) => setState(() => _searchField = v ?? 'card'),
+                onChanged: (v) {
+                  if (v == null || v == _searchField) return;
+                  setState(() => _searchField = v);
+                  // 切换筛选类型后自动刷新列表（回第 1 页）：
+                  // 卡号→全部卡密 / 代理→代理生成的卡密 / 备注→带备注的卡密 / 在线→在线卡密
+                  _doSearch();
+                },
               ),
             ),
           ),
@@ -851,7 +870,11 @@ class _CardListPageState extends State<CardListPage> {
               decoration: InputDecoration(
                 hintText: _searchField == 'card'
                     ? '输入卡号搜索'
-                    : (_searchField == 'remark' ? '输入备注搜索' : '输入代理名搜索'),
+                    : (_searchField == 'remark'
+                        ? '输入备注搜索'
+                        : (_searchField == 'agent'
+                            ? '输入代理名搜索'
+                            : '在线卡密列表（可输入卡号过滤）')),
                 hintStyle: const TextStyle(
                     fontSize: 13, color: AppColors.textLight),
                 prefixIcon: const Icon(Icons.search,

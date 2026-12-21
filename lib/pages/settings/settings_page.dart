@@ -180,6 +180,20 @@ class _AndroidPhotoPermissionItemState extends State<_AndroidPhotoPermissionItem
     if (mounted) showToast('无法打开系统设置，请在系统应用信息中查看权限');
   }
 
+  /// 点击行为：已授权只提示，不再跳系统设置；未授权才跳转
+  Future<void> _handleTap() async {
+    await _refresh();
+    final access = _access;
+    if (access == 'full' || access == 'selected') {
+      showToast(
+        access == 'full' ? '相册/存储权限已授权（全部照片）' : '相册/存储权限已授权（选中的照片）',
+        success: true,
+      );
+      return;
+    }
+    await _openSettings();
+  }
+
   @override
   Widget build(BuildContext context) => MenuItem(
     title: '相册 / 存储权限',
@@ -190,7 +204,7 @@ class _AndroidPhotoPermissionItemState extends State<_AndroidPhotoPermissionItem
       _ => '查看系统相册权限',
     },
     icon: Icons.photo_library_outlined,
-    onTap: _openSettings,
+    onTap: _handleTap,
   );
 }
 
