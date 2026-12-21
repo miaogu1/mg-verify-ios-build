@@ -37,9 +37,6 @@ class _CardListPageState extends State<CardListPage> {
   final _searchCtrl = TextEditingController();
   String _searchField = 'card'; // card|remark|agent|online
   String _searchKeyword = '';
-  // 在线筛选:服务端 cardOnline 语义自动探测结果(-1 未探测,0/1 已探测)
-  // 源码版 0=在线,部署版可能相反,先传 0 空则试 1,取非空者
-  int _onlineProbe = -1;
 
   // 批量操作
   final List<dynamic> _selectedCardIds = [];
@@ -116,51 +113,42 @@ class _CardListPageState extends State<CardListPage> {
     return src;
   }
 
-  /// 在线筛选：服务端 cardOnline 语义自动探测。
-  /// 先用已探测值；未探测时先传 0（源码语义 0=在线），空再传 1（反向部署），
-  /// 取非空结果并把探测值记住供翻页沿用。正常单请求压力，不做跨页拉取。
+  /// 在线筛选：服务端语义 0=在线 / 1=离线（已实测确认：1 出的全是未激活离线卡）。
+  /// 固定传 0；若服务端判定异常（在线人数>0 却筛不出在线卡），如实提示。
   Future<void> _loadOnlineList(int request) async {
+    final res = await Api.getCardList({
+      'current': _current,
+      'pagesSize': _pagesSize,
+      'appId': _appId,
+      'card': _searchKeyword,
+      'agentName': '',
+      'expireStatus': 'all',
+      'cardType': 9,
+      'cardMark': '',
+      'cardDisable': 3,
+      'cardIsUsed': 3,
+      'cardOnline': 0, // 0=在线（服务端语义）
+    });
+    if (!mounted || request != _listRequest) return;
+    dynamic data = res['data'] ?? res;
     List<Map<String, dynamic>> list = [];
     int total = 0;
-    int chosen = -1;
-    final order = _onlineProbe >= 0 ? <int>[_onlineProbe] : <int>[0, 1];
-    for (final p in order) {
-      final res = await Api.getCardList({
-        'current': _current,
-        'pagesSize': _pagesSize,
-        'appId': _appId,
-        'card': _searchKeyword,
-        'agentName': '',
-        'expireStatus': 'all',
-        'cardType': 9,
-        'cardMark': '',
-        'cardDisable': 3,
-        'cardIsUsed': 3,
-        'cardOnline': p,
-      });
-      if (!mounted || request != _listRequest) return;
-      dynamic data = res['data'] ?? res;
-      list = [];
-      if (data is List) {
-        list = data
-            .whereType<Map>()
-            .map((e) => e.cast<String, dynamic>())
-            .toList();
-        total = list.length;
-      } else if (data is Map && data['data'] is List) {
-        list = (data['data'] as List)
-            .whereType<Map>()
-            .map((e) => e.cast<String, dynamic>())
-            .toList();
-        total = int.tryParse((data['total'] ?? list.length).toString()) ??
-            list.length;
-        _onlineCount =
-            int.tryParse((data['onlineCount'] ?? 0).toString()) ?? 0;
-      }
-      chosen = p;
-      if (list.isNotEmpty) break;
+    if (data is List) {
+      list = data
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      total = list.length;
+    } else if (data is Map && data['data'] is List) {
+      list = (data['data'] as List)
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      total = int.tryParse((data['total'] ?? list.length).toString()) ??
+          list.length;
+      _onlineCount =
+          int.tryParse((data['onlineCount'] ?? 0).toString()) ?? 0;
     }
-    if (chosen >= 0) _onlineProbe = chosen;
     if (mounted) {
       setState(() {
         _cardList = list;
@@ -168,7 +156,11 @@ class _CardListPageState extends State<CardListPage> {
         _totalPages = (_total / _pagesSize).ceil().clamp(1, 1 << 31);
         if (_current > _totalPages) _current = _totalPages;
       });
-      if (list.isEmpty) showToast('当前没有在线的卡密');
+      if (list.isEmpty && _current == 1) {
+        showToast(_onlineCount > 0
+            ? '服务端未识别到在线卡密（在线人数 $_onlineCount 人，判定异常需修服务端）'
+            : '当前没有在线的卡密');
+      }
     }
   }
 
