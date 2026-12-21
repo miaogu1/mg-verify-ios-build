@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 无障碍服务（一键对接操作对端应用所必需） -->
+    <string name="accessibility_service_description">授权后，一键对接可自动拉起并操作对端应用的登录验证流程，无需手动输入账号。</string>
+    <string name="accessibility_service_summary">开启后支持一键自动对接对端应用</string>
+</resources>

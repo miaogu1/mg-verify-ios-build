@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用内更新 + 对接模板下载：暴露应用缓存目录及公共「喵咕网络验证」目录下的文件 -->
+<paths>
+    <cache-path name="cache" path="." />
+    <!-- Android 9- 复制到公共 Download 目录后用 FileProvider 暴露 -->
+    <external-path name="downloads" path="Download/" />
+    <!-- 公共「喵咕网络验证」目录（/storage/emulated/0/喵咕网络验证/），
+         内含「下载」（更新 APK）与「一键对接」（对接模板）子目录 -->
+    <external-path name="mg_root" path="." />
+</paths>

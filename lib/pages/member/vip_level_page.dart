@@ -1,0 +1,761 @@
+import 'package:flutter/material.dart';
+
+import '../../core/constants.dart';
+import '../../core/network/api.dart';
+import '../../core/network/api_client.dart';
+import '../../widgets/glass.dart';
+
+/// 会员等级 / 成长值 / 签到（对应 uni-app 的 vipLevel.vue）
+/// Tab1 会员等级 | Tab2 成长值配置 | Tab3 签到日志 | Tab4 作业类型
+class VipLevelPage extends StatefulWidget {
+  const VipLevelPage({super.key});
+
+  @override
+  State<VipLevelPage> createState() => _VipLevelPageState();
+}
+
+class _VipLevelPageState extends State<VipLevelPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.pageBg,
+      appBar: AppBar(
+        title: const Text('会员等级'),
+        bottom: TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          indicatorColor: AppColors.primary,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textLight,
+          tabs: const [
+            Tab(text: '会员等级'),
+            Tab(text: '成长值配置'),
+            Tab(text: '签到日志'),
+            Tab(text: '作业类型'),
+          ],
+        ),
+      ),
+      body: Stack(
+        children: [
+          const GlassBackground(),
+          TabBarView(
+            controller: _tabController,
+            children: const [
+              _LevelTab(),
+              _GrowthTab(),
+              _SignLogTab(),
+              _WorkTypeTab(),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 空数据占位
+class _EmptyView extends StatelessWidget {
+  const _EmptyView({this.needIdle = false});
+  final bool needIdle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        needIdle ? '暂无数据' : '暂无数据',
+        style: const TextStyle(fontSize: 14, color: AppColors.textLight),
+      ),
+    );
+  }
+}
+
+// ===================== Tab1 会员等级 =====================
+
+class _LevelTab extends StatefulWidget {
+  const _LevelTab();
+
+  @override
+  State<_LevelTab> createState() => _LevelTabState();
+}
+
+class _LevelTabState extends State<_LevelTab> {
+  String _appId = '';
+  final List<Map<String, dynamic>> _list = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _initId();
+    _load();
+  }
+
+  void _initId() {
+    final args =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    _appId = (args?['appId'] ?? '').toString();
+  }
+
+  List<Map<String, dynamic>> _extractList(Map<String, dynamic> res) {
+    dynamic data = res['data'] ?? res;
+    if (data is Map) {
+      if (data['data'] is List) {
+        data = data['data'];
+      } else if (data['records'] is List) {
+        data = data['records'];
+      } else if (data['list'] is List) {
+        data = data['list'];
+      }
+    }
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+    return [];
+  }
+
+  String _str(Map<String, dynamic> m, String key, [String fallback = '-']) {
+    final v = m[key];
+    return v == null ? fallback : v.toString();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await Api.getVipUserLevel({'appId': _appId});
+      if (!mounted) return;
+      setState(() {
+        _list
+          ..clear()
+          ..addAll(_extractList(res));
+      });
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _addEdit([Map<String, dynamic>? origin]) async {
+    final isEdit = origin != null;
+    final nameCtrl = TextEditingController(
+        text:
+            isEdit ? _str(origin, 'name', _str(origin, 'levelName', '')) : '');
+    final expCtrl = TextEditingController(
+        text: isEdit ? _str(origin, 'exp', _str(origin, 'needExp', '')) : '');
+    final descCtrl =
+        TextEditingController(text: isEdit ? _str(origin, 'desc', '') : '');
+
+    final id = isEdit ? _str(origin, 'id', '') : '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isEdit ? '编辑等级' : '新增等级'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: '等级名称'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: expCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '所需成长值'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: descCtrl,
+                decoration: const InputDecoration(labelText: '描述'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final name = nameCtrl.text.trim();
+    final exp = expCtrl.text.trim();
+    final desc = descCtrl.text.trim();
+    try {
+      final res = await Api.saveVipUserLevel({
+        'appId': _appId,
+        if (id.isNotEmpty) 'id': id,
+        'name': name,
+        'exp': exp,
+        'desc': desc,
+      });
+      if (res['code'] == 1) {
+        showToast('保存成功', success: true);
+        _load();
+      } else {
+        showToast(res['msg']?.toString() ?? '保存失败');
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _delete(Map<String, dynamic> level) async {
+    final id = _str(level, 'id', '');
+    if (id.isEmpty || id == '-') {
+      showToast('缺少等级ID');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除等级'),
+        content: const Text('确定要删除该等级吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final res = await Api.deleteVipUserLevel(id, _appId);
+      if (res['code'] == 1) {
+        showToast('删除成功', success: true);
+        _load();
+      } else {
+        showToast(res['msg']?.toString() ?? '删除失败');
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _addButton(),
+          const SizedBox(height: 12),
+          if (_list.isEmpty)
+            const _EmptyView(needIdle: true)
+          else
+            ..._list.map(_card),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _addButton() {
+    return GestureDetector(
+      onTap: _addEdit,
+      child: Container(
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: AppColors.primaryGradient,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Text('新增等级',
+            style: TextStyle(color: Colors.white, fontSize: 15)),
+      ),
+    );
+  }
+
+  Widget _card(Map<String, dynamic> m) {
+    final name = _str(m, 'name', _str(m, 'levelName', '-'));
+    final exp = _str(m, 'exp', _str(m, 'needExp', '-'));
+    final desc = _str(m, 'desc', '');
+    return GlassCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      radius: 12,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name,
+              style: const TextStyle(
+                  fontSize: 16,
+                  color: AppColors.textMain,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text('所需成长值：$exp',
+              style: const TextStyle(fontSize: 13, color: AppColors.textSub)),
+          if (desc.isNotEmpty && desc != '-')
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(desc,
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.textLight)),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              _miniBtn('编辑', AppColors.primary, () => _addEdit(m)),
+              const SizedBox(width: 10),
+              _miniBtn('删除', AppColors.danger, () => _delete(m)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniBtn(String text, Color color, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withOpacity(0.4)),
+        ),
+        child: Text(text, style: TextStyle(fontSize: 12, color: color)),
+      ),
+    );
+  }
+}
+
+// ===================== Tab2 成长值配置 =====================
+
+class _GrowthTab extends StatefulWidget {
+  const _GrowthTab();
+
+  @override
+  State<_GrowthTab> createState() => _GrowthTabState();
+}
+
+class _GrowthTabState extends State<_GrowthTab> {
+  String _appId = '';
+
+  /// 键：sign, hour, day, week, halfMonth, month
+  static const _labelMap = {
+    'sign': '签到',
+    'hour': '小时',
+    'day': '天',
+    'week': '周',
+    'halfMonth': '半月',
+    'month': '月',
+  };
+
+  final Map<String, TextEditingController> _ctrls = {
+    for (final k in _labelMap.keys) k: TextEditingController(),
+  };
+
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final args =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    _appId = (args?['appId'] ?? '').toString();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _ctrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await Api.getGrowthConfig({'appId': _appId});
+      if (!mounted) return;
+      final data = res['data'];
+      if (data is Map) {
+        final map = data.cast<String, dynamic>();
+        for (final k in _ctrls.keys) {
+          final v = map[k];
+          if (v != null) {
+            _ctrls[k]!.text = v.toString();
+          }
+        }
+        setState(() => _loaded = true);
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _save() async {
+    Map<String, dynamic> payload = {'appId': _appId};
+    for (final k in _ctrls.keys) {
+      payload[k] = _ctrls[k]!.text.trim();
+    }
+    try {
+      final res = await Api.saveGrowthConfig(payload);
+      if (res['code'] == 1) {
+        showToast('保存成功', success: true);
+      } else {
+        showToast(res['msg']?.toString() ?? '保存失败');
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (!_loaded)
+          const Center(
+              child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('暂无数据', style: TextStyle(color: AppColors.textLight)),
+          ))
+        else ...[
+          GlassCard(
+            padding: const EdgeInsets.all(14),
+            radius: 12,
+            child: Column(
+              children: [
+                for (final k in _labelMap.keys) ...[
+                  _row(k, _labelMap[k]!),
+                  if (k != _labelMap.keys.last)
+                    const Divider(height: 20, color: AppColors.borderLight),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          GestureDetector(
+            onTap: _save,
+            child: Container(
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                gradient: AppColors.primaryGradient,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text('保存配置',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _row(String key, String label) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 80,
+          child: Text(label,
+              style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textMain,
+                  fontWeight: FontWeight.w500)),
+        ),
+        Expanded(
+          child: TextField(
+            controller: _ctrls[key],
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 14, color: AppColors.textMain),
+            decoration: const InputDecoration(
+              isDense: true,
+              hintText: '请输入成长值',
+              hintStyle: TextStyle(fontSize: 13, color: AppColors.textLight),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ===================== Tab3 签到日志 =====================
+
+class _SignLogTab extends StatefulWidget {
+  const _SignLogTab();
+
+  @override
+  State<_SignLogTab> createState() => _SignLogTabState();
+}
+
+class _SignLogTabState extends State<_SignLogTab> {
+  String _appId = '';
+  final List<Map<String, dynamic>> _list = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final args =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    _appId = (args?['appId'] ?? '').toString();
+    _load();
+  }
+
+  List<Map<String, dynamic>> _extractList(Map<String, dynamic> res) {
+    dynamic data = res['data'] ?? res;
+    if (data is Map) {
+      if (data['data'] is List) {
+        data = data['data'];
+      } else if (data['records'] is List) {
+        data = data['records'];
+      } else if (data['list'] is List) {
+        data = data['list'];
+      }
+    }
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+    return [];
+  }
+
+  String _str(Map<String, dynamic> m, String key, [String fallback = '-']) {
+    final v = m[key];
+    return v == null ? fallback : v.toString();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await Api.getVipUserSigns({
+        'appId': _appId,
+        'current': 1,
+        'pagesSize': 20,
+      });
+      if (!mounted) return;
+      setState(() {
+        _list
+          ..clear()
+          ..addAll(_extractList(res));
+      });
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: _list.isEmpty
+          ? const SingleChildScrollView(
+              physics: AlwaysScrollableScrollPhysics(),
+              child: SizedBox(height: 300, child: _EmptyView(needIdle: true)))
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: _list.map(_card).toList(),
+            ),
+    );
+  }
+
+  Widget _card(Map<String, dynamic> m) {
+    final username = _str(m, 'username', _str(m, 'userName', '-'));
+    final signTime =
+        _str(m, 'signTime', _str(m, 'createTime', _str(m, 'time', '-')));
+    return GlassCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      radius: 12,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(username,
+                    style: const TextStyle(
+                        fontSize: 15,
+                        color: AppColors.textMain,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text('签到时间：$signTime',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textLight)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===================== Tab4 作业类型 =====================
+
+class _WorkTypeTab extends StatefulWidget {
+  const _WorkTypeTab();
+
+  @override
+  State<_WorkTypeTab> createState() => _WorkTypeTabState();
+}
+
+class _WorkTypeTabState extends State<_WorkTypeTab> {
+  String _appId = '';
+  final List<Map<String, dynamic>> _list = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final args =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    _appId = (args?['appId'] ?? '').toString();
+    _load();
+  }
+
+  List<Map<String, dynamic>> _extractList(Map<String, dynamic> res) {
+    dynamic data = res['data'] ?? res;
+    if (data is Map) {
+      if (data['data'] is List) {
+        data = data['data'];
+      } else if (data['records'] is List) {
+        data = data['records'];
+      } else if (data['list'] is List) {
+        data = data['list'];
+      }
+    }
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+    return [];
+  }
+
+  String _str(Map<String, dynamic> m, String key, [String fallback = '-']) {
+    final v = m[key];
+    return v == null ? fallback : v.toString();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await Api.getWorkTypeList({'appId': _appId});
+      if (!mounted) return;
+      setState(() {
+        _list
+          ..clear()
+          ..addAll(_extractList(res));
+      });
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _add() async {
+    final ctrl = TextEditingController();
+    final name = await showDialog<String?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('新增作业类型'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '请输入类型名称'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (name == null || name.isEmpty || !mounted) return;
+    try {
+      final res = await Api.addWorkType({'appId': _appId, 'name': name});
+      if (res['code'] == 1) {
+        showToast('新增成功', success: true);
+        _load();
+      } else {
+        showToast(res['msg']?.toString() ?? '新增失败');
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          GestureDetector(
+            onTap: _add,
+            child: Container(
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                gradient: AppColors.primaryGradient,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text('新增作业类型',
+                  style: TextStyle(color: Colors.white, fontSize: 15)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_list.isEmpty)
+            const _EmptyView(needIdle: true)
+          else
+            ..._list.map((m) => GlassCard(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(14),
+                  radius: 12,
+                  child: Text(
+                    _str(m, 'name', _str(m, 'typeName', '-')),
+                    style: const TextStyle(
+                        fontSize: 15, color: AppColors.textMain),
+                  ),
+                )),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}

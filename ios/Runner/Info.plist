@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>喵咕网络验证</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>喵咕网络验证</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+
+	<!-- ===== 网络访问：对齐 Android INTERNET 权限，允许 HTTP 接口请求 ===== -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+
+	<!-- ===== 相机：对齐 Android CAMERA ===== -->
+	<key>NSCameraUsageDescription</key>
+	<string>需要使用相机拍照（更换头像 / 扫码）</string>
+
+	<!-- ===== 相册：对齐 Android READ/WRITE_EXTERNAL_STORAGE 中的图片访问 ===== -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>需要访问相册以选择图片（更换头像等）</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>需要保存图片到相册</string>
+
+	<!-- ===== 定位：对齐 Android ACCESS_COARSE/FINE_LOCATION ===== -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>需要在使用期间获取位置信息</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>需要后台位置权限以持续获取位置</string>
+
+	<!-- ===== 麦克风（如用到语音/录制，补齐全）===== -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>需要使用麦克风录制音频</string>
+
+	<!-- ===== 文件管理：对齐 Android MANAGE_EXTERNAL_STORAGE / 所有文件访问 =====
+	     UIFileSharingEnabled + LSSupportsOpeningDocumentsInPlace 让 App 的 Documents
+	     目录在「文件」App 中可见并可就地打开，配合 UIDocumentPicker 实现文件导入导出。 -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>需要访问文稿目录以导入/导出安装包与证书文件</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>需要访问下载目录以读取安装包与证书文件</string>
+
+	<!-- ===== 通知：对齐 Android POST_NOTIFICATIONS（iOS 无需弹窗声明，仅占位说明）===== -->
+	<!-- 通知授权在运行时通过 UNUserNotificationCenter 请求，Info.plist 无需 key -->
+
+	<!-- ===== 避免提交 App Store 时的加密问询 ===== -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<!-- ===== URL Scheme：对齐 Android 的 QQ 登录回调 yzwendan:// ===== -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>yzwendan</string>
+			</array>
+		</dict>
+	</array>
+
+	<!-- ===== 支付/充值/登录拉起白名单：对齐 Android AndroidManifest 的 <queries> =====
+	     微信支付 weixin:// / 支付宝 alipays:// / QQ 一键登录与协议跳转 mqqapi:// ===== -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<!-- 微信（充值拉起微信支付/小程序） -->
+		<string>weixin</string>
+		<string>wechat</string>
+		<string>wxp</string>
+		<string>wxt</string>
+		<string>weixinULAPI</string>
+		<!-- 支付宝（充值拉起支付宝） -->
+		<string>alipay</string>
+		<string>alipays</string>
+		<string>alipayqr</string>
+		<string>alipaysdk</string>
+		<string>alipaysecure</string>
+		<string>alipayasynccallback</string>
+		<string>alipayauth</string>
+		<!-- QQ（一键登录 / 反馈QQ / 反馈群协议跳转，对应安卓 mqqapi 等） -->
+		<string>mqq</string>
+		<string>mqqapi</string>
+		<string>mqqwpa</string>
+		<string>wtloginmqq</string>
+		<string>mqqopensdkapi</string>
+		<string>mqqopensdkapiV2</string>
+		<string>mqqopensdkapiV3</string>
+		<string>mqqopensdknopushat</string>
+		<string>mqqwallet</string>
+		<!-- 浏览器兜底（H5 支付页跳转） -->
+		<string>http</string>
+		<string>https</string>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,1026 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/constants.dart';
+import '../../core/network/api.dart';
+import '../../core/network/api_client.dart';
+import '../../widgets/card_time_sheet.dart';
+import '../../widgets/glass.dart';
+import '../../widgets/generated_cards_dialog.dart';
+import '../../widgets/gradient_button.dart';
+import 'agent_common.dart';
+import 'agent_create_card_page.dart';
+
+/// 代理端单码应用页（对应网页端 /agt/agent-single）
+/// 功能：选择应用 → 展示单码价格 → 卡密列表（触底分页）→
+///       添加卡密 / 导入自定义 / 批量操作（启用/禁用/解绑/增减时间/删除）
+class AgentSinglePage extends StatefulWidget {
+  const AgentSinglePage({super.key});
+
+  @override
+  State<AgentSinglePage> createState() => _AgentSinglePageState();
+}
+
+class _AgentSinglePageState extends State<AgentSinglePage> {
+  String _appId = '';
+  String _appName = '';
+
+  // 单码价格
+  Map<String, dynamic> _price = {};
+  bool _priceLoading = false;
+  bool _adjustingTime = false;
+  int _listRequest = 0;
+
+  bool get _canAdjustTime => _price['hasDoTime']?.toString() == '0';
+
+  // 卡密列表（触底分页）
+  final List<Map<String, dynamic>> _cards = [];
+  final Set<String> _selected = {};
+  final Set<String> _expandedCards = {};
+  int _total = 0;
+  int _current = 1;
+  static const int _pagesSize = 10;
+  bool _loading = false;
+  bool _hasMore = true;
+  final ScrollController _scrollCtrl = ScrollController();
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _keyword = '';
+
+  // 筛选条件（与网页端一致）：卡密类型 / 卡密状态
+  int _cardType = 9; // 9=不限
+  int _cardDisable = 3; // 3=全部
+
+  /// 价格字段顺序（与 kCardTypeLabels 0..9 一一对应）
+  static const List<String> _priceKeys = [
+    'moneyHour',
+    'moneyDay',
+    'moneyWeek',
+    'moneyHalfMonth',
+    'moneyMonth',
+    'moneyQuarter',
+    'moneyHalfYear',
+    'moneyYear',
+    'moneyAlways',
+    'moneyCount',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollCtrl.position.extentAfter < 200) {
+      _loadMore();
+    }
+  }
+
+  /// 选择应用：重置列表与价格后重新加载
+  void _onAppSelected(String? id, String name) {
+    setState(() {
+      _appId = id ?? '';
+      _appName = name;
+      _cards.clear();
+      _selected.clear();
+      _expandedCards.clear();
+      _price = {};
+      _total = 0;
+      _current = 1;
+      _hasMore = true;
+      _keyword = '';
+      _searchCtrl.clear();
+      _cardType = 9;
+      _cardDisable = 3;
+    });
+    if (_appId.isNotEmpty) {
+      _loadPrice();
+      _loadCards(reset: true);
+    }
+  }
+
+  /// 筛选条件变化：重置列表后重新加载
+  void _onFilterChanged() {
+    setState(() {
+      _cards.clear();
+      _selected.clear();
+      _current = 1;
+      _hasMore = true;
+    });
+    if (_appId.isNotEmpty) _loadCards(reset: true);
+  }
+
+  /// 加载单码价格
+  Future<void> _loadPrice() async {
+    if (_appId.isEmpty) return;
+    setState(() => _priceLoading = true);
+    try {
+      final appId = _appId;
+      final res = await Api.agentSinglePrice(appId);
+      if (!mounted || appId != _appId) return;
+      if (res['code'] == 1 && res['data'] is Map) {
+        if (mounted) {
+          setState(() {
+            _price = (res['data'] as Map).cast<String, dynamic>();
+            _priceLoading = false;
+          });
+        }
+      } else {
+        if (mounted) setState(() => _priceLoading = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _priceLoading = false);
+    }
+  }
+
+  /// 加载卡密列表（reset=true 回到第一页，否则加载下一页）
+  Future<void> _loadCards({bool reset = false}) async {
+    if (_appId.isEmpty || (_loading && !reset)) return;
+    final request = ++_listRequest;
+    if (!reset && !_hasMore) return;
+    setState(() => _loading = true);
+    try {
+      final res = await Api.agentSingleList({
+        'current': reset ? 1 : _current,
+        'pagesSize': _pagesSize,
+        'appId': int.parse(_appId),
+        'card': _keyword,
+        'cardType': _cardType,
+        'cardDisable': _cardDisable,
+      });
+      if (request != _listRequest) return;
+      final (list, total) = _parseList(res);
+      if (mounted) {
+        setState(() {
+          if (reset) {
+            _cards
+              ..clear()
+              ..addAll(list);
+            _current = 2;
+          } else {
+            _cards.addAll(list);
+            _current++;
+          }
+          _total = total;
+          _hasMore = _cards.length < total;
+        });
+      }
+    } catch (_) {
+      if (mounted && request == _listRequest) showToast('获取卡密列表失败');
+    } finally {
+      if (mounted && request == _listRequest) setState(() => _loading = false);
+    }
+  }
+
+  void _loadMore() {
+    if (_hasMore && !_loading) _loadCards();
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_loadPrice(), _loadCards(reset: true)]);
+  }
+
+  /// 解析 {data:{data:[...], total:N}}，兼容 data 直接为数组
+  (List<Map<String, dynamic>>, int) _parseList(Map<String, dynamic> res) {
+    final data = res['data'];
+    if (data is List) {
+      final list = data
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      return (list, list.length);
+    }
+    if (data is Map) {
+      final list = data['data'] is List
+          ? (data['data'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+      final total = int.tryParse(
+              (data['total'] ?? list.length).toString()) ??
+          list.length;
+      return (list, total);
+    }
+    return (<Map<String, dynamic>>[], 0);
+  }
+
+  void _toggleSelect(String id) {
+    setState(() {
+      if (_selected.contains(id)) {
+        _selected.remove(id);
+      } else {
+        _selected.add(id);
+      }
+    });
+  }
+
+  /// 全选 / 取消全选（当前已加载页）
+  void _toggleSelectAll() {
+    setState(() {
+      if (_selected.length == _cards.length) {
+        _selected.clear();
+      } else {
+        _selected
+          ..clear()
+          ..addAll(_cards.map((c) => (c['id'] ?? '').toString()));
+      }
+    });
+  }
+
+  /// 搜索卡密
+  void _search() {
+    setState(() {
+      _keyword = _searchCtrl.text.trim();
+      _cards.clear();
+      _selected.clear();
+      _current = 1;
+      _hasMore = true;
+    });
+    if (_appId.isNotEmpty) _loadCards(reset: true);
+  }
+
+  /// 单个删除卡密
+  Future<void> _deleteOne(Map<String, dynamic> card) async {
+    final id = (card['id'] ?? '').toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除卡密'),
+        content: Text('确定删除卡密「${card['card']}」吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await Api.agentSingleDelete({
+        'marks': id,
+        'appId': int.parse(_appId),
+      });
+      showToast('删除成功', success: true);
+      setState(() => _selected.remove(id));
+      _loadCards(reset: true);
+    } catch (_) {
+      showToast('删除失败');
+    }
+  }
+
+  // ========== 添加卡密 ==========
+
+  Future<void> _showAddDialog() async {
+    if (_appId.isEmpty) {
+      showToast('请先选择应用');
+      return;
+    }
+    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(builder: (_) => AgentCreateCardPage(appName: _appName)),
+    );
+    if (result == null || !mounted) return;
+    try {
+      final response = await Api.agentSingleCreate({
+        'appId': int.parse(_appId),
+        'keyType': result['keyType'],
+        'keyUnit': result['keyUnit'],
+        'keyComposition': result['keyComposition'],
+        'keyLength': result['keyLength'],
+        'keyCount': result['keyCount'],
+        'keyPrefix': result['keyPrefix'] ?? '',
+        'keyMark': result['keyMark'] ?? '',
+        'keySuffix': result['keySuffix'] ?? '',
+      });
+      if (!mounted) return;
+      _loadCards(reset: true);
+      await showGeneratedCardsDialog(context, response['data']);
+    } catch (_) {
+      showToast('添加失败');
+    }
+  }
+
+  // ========== 导入自定义 ==========
+
+  Future<void> _showImportDialog() async {
+    if (_appId.isEmpty) {
+      showToast('请先选择应用');
+      return;
+    }
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const _ImportCardDialog(),
+    );
+    if (result == null || !mounted) return;
+    final cards = (result['cards'] ?? '').toString().trim();
+    if (cards.isEmpty) {
+      showToast('请输入卡密内容');
+      return;
+    }
+    try {
+      // 与网页端一致：cardType / unit / cards(字符串) / cardSplit(数字 0分号 1竖线 2换行 3空格) / doTimeOpen
+      final response = await Api.agentSingleImport({
+        'appId': int.parse(_appId),
+        'cardType': 0,
+        'unit': 1,
+        'cards': cards,
+        'cardSplit': result['cardSplit'],
+        'doTimeOpen': false,
+        'cardEndTime': null,
+        'cardFromTime': null,
+        'cardTime': [],
+      });
+      if (!mounted) return;
+      showToast(response['msg']?.toString() ?? '导入成功', success: true);
+      _loadCards(reset: true);
+    } on ApiException catch (e) {
+      if (mounted) showToast(e.message);
+    }
+  }
+
+  // ========== 批量操作 ==========
+
+  Future<void> _adjustTime() async {
+    if (_adjustingTime || !_canAdjustTime || _selected.isEmpty) return;
+    final appId = _appId;
+    final ids = _cards
+        .where((card) => _selected.contains(card['id'].toString()) &&
+            card['type'].toString() != '9' &&
+            (card['endTime'] ?? '').toString().isNotEmpty)
+        .map((card) => int.parse(card['id'].toString()))
+        .toSet();
+    if (ids.isEmpty) {
+      showToast('请选择已使用且有到期时间的非次数卡');
+      return;
+    }
+    final change = await showCardTimeSheet(context, ids.length);
+    if (!mounted || change == null || appId != _appId || !_canAdjustTime) return;
+
+    setState(() => _adjustingTime = true);
+    try {
+      final response = await Api.agentSingleSetTime({
+        'appId': int.parse(appId),
+        'ids': ids.toList(),
+        'doCondition': 2, // 仅勾选的卡密
+        'doTime': change.seconds.toString(),
+        'doType': change.doType,
+      });
+      if (!mounted || appId != _appId) return;
+      showToast(response['msg']?.toString() ?? '时间调整完成', success: true);
+      setState(_selected.clear);
+      await _loadCards(reset: true);
+    } on ApiException {
+      // ApiClient 已展示服务端错误，保留勾选。
+    } finally {
+      if (mounted) setState(() => _adjustingTime = false);
+    }
+  }
+
+  Future<void> _batchDisable(int status) async {
+    try {
+      await Api.agentSingleDisable({
+        'marks': _selected.join(','),
+        'appId': int.parse(_appId),
+        'status': status,
+      });
+      showToast(status == 0 ? '批量启用成功' : '批量禁用成功', success: true);
+      setState(_selected.clear);
+      _loadCards(reset: true);
+    } catch (_) {
+      showToast('操作失败');
+    }
+  }
+
+  Future<void> _batchUnbind() async {
+    try {
+      await Api.agentSingleUnbind({
+        'marks': _selected.join(','),
+        'appId': int.parse(_appId),
+      });
+      showToast('批量解绑成功', success: true);
+      setState(_selected.clear);
+      _loadCards(reset: true);
+    } catch (_) {
+      showToast('操作失败');
+    }
+  }
+
+  Future<void> _batchDelete() async {
+    try {
+      await Api.agentSingleDelete({
+        'marks': _selected.join(','),
+        'appId': int.parse(_appId),
+      });
+      showToast('批量删除成功', success: true);
+      setState(_selected.clear);
+      _loadCards(reset: true);
+    } catch (_) {
+      showToast('批量删除失败');
+    }
+  }
+
+  // ========== UI ==========
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.pageBg,
+      appBar: const GlassNavBar(title: '单码应用'),
+      body: Stack(
+        children: [
+          const GlassBackground(),
+          Column(
+            children: [
+              AgentAppSelector(
+                appType: '0',
+                selectedAppId: _appId.isEmpty ? null : _appId,
+                selectedAppName: _appName,
+                onSelected: _onAppSelected,
+              ),
+              Expanded(child: _buildList()),
+            ],
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            child: _buildBottomBar(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildList() {
+    if (_appId.isEmpty) {
+      return const Center(
+        child: Text('请先选择应用',
+            style: TextStyle(fontSize: 13, color: AppColors.textLight)),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        controller: _scrollCtrl,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 6, bottom: 90),
+        children: [
+          _buildPriceCard(),
+          _buildListHeader(),
+          _buildBatchBar(),
+          if (_loading && _cards.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (_cards.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: Text('暂无卡密数据',
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textLight)),
+              ),
+            )
+          else ...[
+            for (final card in _cards) _buildCardItem(card),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(
+                  child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
+              )
+            else if (!_hasMore)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(
+                  child: Text('没有更多了',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.textLight)),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 单码价格卡：各类型单价 + 我的余额
+  Widget _buildPriceCard() {
+    return GlassCard(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.all(14),
+      radius: 14,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                '单码价格',
+                style: TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textMain,
+                    fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                '我的余额：¥${fmtMoney(_price['myselfMoney'])}',
+                style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_priceLoading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < _priceKeys.length; i++)
+                  _priceChip(
+                      kCardTypeLabels[i] ?? '类型$i', _price[_priceKeys[i]]),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _priceChip(String label, dynamic value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '$label ¥${fmtMoney(value)}',
+        style: const TextStyle(fontSize: 12, color: AppColors.textMain),
+      ),
+    );
+  }
+
+  Widget _buildListHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                '卡密列表',
+                style: TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textMain,
+                    fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                _selected.isEmpty ? '共 $_total 条' : '已选 ${_selected.length} 条',
+                style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 搜索框 + 全选
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.7),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.search,
+                          size: 18, color: AppColors.textLight),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => _search(),
+                          decoration: const InputDecoration(
+                            hintText: '搜索卡密',
+                            isDense: true,
+                            border: InputBorder.none,
+                            hintStyle: TextStyle(
+                                fontSize: 13, color: AppColors.textLight),
+                          ),
+                          style: const TextStyle(
+                              fontSize: 13, color: AppColors.textMain),
+                        ),
+                      ),
+                      if (_keyword.isNotEmpty)
+                        GestureDetector(
+                          onTap: () {
+                            _searchCtrl.clear();
+                            _search();
+                          },
+                          child: const Icon(Icons.close,
+                              size: 16, color: AppColors.textLight),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: _cards.isEmpty ? null : _toggleSelectAll,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: _selected.length == _cards.length &&
+                            _cards.isNotEmpty
+                        ? AppColors.primary.withOpacity(0.12)
+                        : Colors.white.withOpacity(0.7),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _selected.length == _cards.length && _cards.isNotEmpty
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
+                        size: 16,
+                        color: _selected.length == _cards.length &&
+                                _cards.isNotEmpty
+                            ? AppColors.primary
+                            : AppColors.textLight,
+                      ),
+                      const SizedBox(width: 4),
+                      const Text('全选',
+                          style: TextStyle(
+                              fontSize: 12, color: AppColors.textMain)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 筛选：卡密类型 + 卡密状态（与网页端一致）
+          Row(
+            children: [
+              Expanded(
+                child: _filterDropdown(
+                  value: _cardType,
+                  items: kCardTypeOptions,
+                  onChanged: (v) {
+                    if (v == null || v == _cardType) return;
+                    _cardType = v;
+                    _onFilterChanged();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _filterDropdown(
+                  value: _cardDisable,
+                  items: kCardDisableOptions,
+                  onChanged: (v) {
+                    if (v == null || v == _cardDisable) return;
+                    _cardDisable = v;
+                    _onFilterChanged();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 筛选下拉框（类型/状态）
+  Widget _filterDropdown({
+    required int value,
+    required List<Map<String, dynamic>> items,
+    required ValueChanged<int?> onChanged,
+  }) {
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.7),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: value,
+          isExpanded: true,
+          isDense: true,
+          icon: const Icon(Icons.arrow_drop_down,
+              size: 18, color: AppColors.textLight),
+          style: const TextStyle(
+              fontSize: 12.5, color: AppColors.textMain),
+          items: items
+              .map((o) => DropdownMenuItem(
+                    value: o['value'] as int,
+                    child: Text(
+                      o['label'] as String,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ))
+              .toList(),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBatchBar() {
+    if (_selected.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+      ),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 8,
+        children: [
+          Text(
+            '已选 ${_selected.length} 项',
+            style: const TextStyle(
+                fontSize: 12, color: AppColors.textMain, fontWeight: FontWeight.w600),
+          ),
+          _batchBtn('启用', () => _batchDisable(0)),
+          _batchBtn('禁用', () => _batchDisable(1)),
+          _batchBtn('解绑', _batchUnbind),
+          if (_canAdjustTime)
+            _batchBtn(_adjustingTime ? '处理中' : '增减时间', _adjustTime),
+          _batchBtn('删除', _batchDelete, danger: true),
+          _batchBtn('取消', () => setState(_selected.clear)),
+        ],
+      ),
+    );
+  }
+
+  Widget _batchBtn(String text, VoidCallback onTap, {bool danger = false}) {
+    final color = danger ? AppColors.danger : AppColors.primary;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(left: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.10),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+              fontSize: 12, color: color, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCardItem(Map<String, dynamic> card) {
+    final id = (card['id'] ?? '').toString();
+    final isSelected = _selected.contains(id);
+    final expanded = _expandedCards.contains(id);
+    final isDisable = (card['isDisable'] ?? 0) == 1;
+    final type = int.tryParse((card['type'] ?? -1).toString()) ?? -1;
+    return GlassCard(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.all(14),
+      radius: 14,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () => _toggleSelect(id),
+                child: Icon(
+                  isSelected
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  size: 20,
+                  color: isSelected ? AppColors.primary : AppColors.textLight,
+                ),
+              ),
+              const SizedBox(width: 10),
+              StatusTag(kCardTypeLabels[type] ?? '未知类型',
+                  color: AppColors.primary),
+              const SizedBox(width: 6),
+              StatusTag(
+                isDisable ? '禁用' : '正常',
+                color: isDisable ? AppColors.danger : AppColors.success,
+              ),
+              const Spacer(),
+              // 单个删除：右侧小删除图标
+              GestureDetector(
+                onTap: () => _deleteOne(card),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.delete_outline,
+                      size: 18, color: AppColors.danger),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SelectableText((card['card'] ?? '').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          TextButton.icon(onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: (card['card'] ?? '').toString()));
+            if (mounted) showToast('卡密已复制', success: true);
+          }, icon: const Icon(Icons.copy, size: 18), label: const Text('复制卡密')),
+          const SizedBox(height: 8),
+          const Divider(height: 24),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _meta('创建时间', card['createTime']),
+              _meta('到期时间', card['endTime']),
+              if (expanded) ...[
+              _meta('最后登录', card['lastLoginTime']),
+              _meta('机器码', card['mac']),
+              _meta('IP', card['ip']),
+              _meta('备注', card['mark']),
+              _meta('使用时间', card['fromTime'] ?? card['useTime'] ?? card['use_time']),
+              _meta('创建者ID', card['createId'] ?? card['creatorId'] ?? card['userId'] ?? card['uid']),
+              ],
+              Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                key: ValueKey('card-details-$id'),
+                onPressed: () => setState(() { if (expanded) { _expandedCards.remove(id); } else { _expandedCards.add(id); } }),
+                icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18),
+                label: Text(expanded ? '收起详情' : '展开详情'),
+              )),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _meta(String label, dynamic value) {
+    final s = value == null || '$value'.isEmpty || '$value' == 'null'
+        ? '--'
+        : '$value';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Semantics(label: '$label：$s', child: ExcludeSemantics(child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 84, child: Text(label, style: const TextStyle(fontSize: 14, color: AppColors.textSub))),
+          const SizedBox(width: 10),
+          Expanded(child: Text(s, style: const TextStyle(fontSize: 14, color: AppColors.textMain, height: 1.5))),
+        ],
+      ))),
+    );
+  }
+
+  Widget _buildBottomBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: GradientButton(
+            text: '添加卡密',
+            height: 44,
+            fontSize: 14,
+            onPressed: _showAddDialog,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: GradientButton(
+            text: '导入自定义',
+            height: 44,
+            fontSize: 14,
+            gradient: AppColors.vipGradient,
+            onPressed: _showImportDialog,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 添加卡密对话框：keyType / keyUnit / keyComposition / keyLength / keyCount / keyPrefix / keyMark / keySuffix
+/// 与网页端 AncAddCardAgent 组件字段一致
+/// 导入自定义卡密对话框：输入 cards / cardSplit
+class _ImportCardDialog extends StatefulWidget {
+  const _ImportCardDialog();
+
+  @override
+  State<_ImportCardDialog> createState() => _ImportCardDialogState();
+}
+
+class _ImportCardDialogState extends State<_ImportCardDialog> {
+  // cardSplit 数字：0=分号 ;  1=竖线 |  2=换行  3=空格（与网页端后端一致）
+  static const List<Map<String, dynamic>> _splits = [
+    {'value': 0, 'label': '分号 ;'},
+    {'value': 1, 'label': '竖线 |'},
+    {'value': 2, 'label': '一行一个'},
+    {'value': 3, 'label': '一个空格'},
+  ];
+
+  final _cardsCtrl = TextEditingController();
+  int _cardSplit = 0;
+
+  @override
+  void dispose() {
+    _cardsCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('导入自定义卡密'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _cardsCtrl,
+            maxLines: 5,
+            decoration: const InputDecoration(
+              labelText: '卡密内容',
+              hintText: '多个卡密用分隔符隔开',
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            initialValue: _cardSplit,
+            isExpanded: true,
+            decoration:
+                const InputDecoration(labelText: '分隔符', isDense: true),
+            items: _splits
+                .map((o) => DropdownMenuItem(
+                      value: o['value'] as int,
+                      child: Text(o['label'] as String),
+                    ))
+                .toList(),
+            onChanged: (v) => setState(() => _cardSplit = v ?? 0),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+          onPressed: () => Navigator.of(context).pop({
+            'cards': _cardsCtrl.text.trim(),
+            'cardSplit': _cardSplit,
+          }),
+          child: const Text('确定'),
+        ),
+      ],
+    );
+  }
+}

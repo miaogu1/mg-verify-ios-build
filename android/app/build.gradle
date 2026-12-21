@@ -1,0 +1,116 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// 读取正式签名配置（android/key.properties）
+def keystorePropertiesFile = rootProject.file("key.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+android {
+    namespace = "com.cookieweb.cookieweb_app"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        // flutter_local_notifications v22 需要 core library desugaring
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_1_8
+    }
+
+    packagingOptions {
+        // 仅保留 arm64-v8a 的 datastore 小库，剔除 armeabi-v7a / x86_64 变体
+        jniLibs {
+            excludes += [
+                "lib/armeabi-v7a/libdatastore_shared_counter.so",
+                "lib/x86_64/libdatastore_shared_counter.so",
+                "lib/x86/libdatastore_shared_counter.so",
+            ]
+        }
+        // 去除内嵌 jar（apksig / dexlib2 运行时）里的 META-INF 签名与描述文件，避免打包冲突
+        resources {
+            excludes += [
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+                "META-INF/*.RSA",
+                "META-INF/*.SF",
+                "META-INF/*.DSA",
+                "META-INF/versions/**/module-info.class",
+                "module-info.class",
+            ]
+        }
+    }
+
+    defaultConfig {
+        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        applicationId = "com.cookieweb.cookieweb_app"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+
+        // 仅保留 64 位 arm64，剔除 armeabi-v7a / x86 / x86_64
+        ndk {
+            // 本地模拟器回归需要 x86_64；正式包继续只包含 arm64。
+            if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('debug') }) {
+                abiFilters "arm64-v8a", "x86_64"
+            } else {
+                abiFilters "arm64-v8a"
+            }
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = file(keystoreProperties['storeFile'])
+                storePassword = keystoreProperties['storePassword']
+                keyAlias = keystoreProperties['keyAlias']
+                keyPassword = keystoreProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug { applicationIdSuffix ".qa"; versionNameSuffix "-qa" }
+        release {
+            // 正式签名（keystore 见 android/app/cookieweb-release.jks）
+            signingConfig = keystorePropertiesFile.exists() ?
+                signingConfigs.release : signingConfigs.debug
+            // 注入引擎引用的注解类在 R8 缺失类检查时误报，用 proguard-rules.pro 忽略
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+// dexlib2-runtime.jar 已内嵌 ListenableFuture 类，与 guava 的 listenablefuture-1.0（空 shim 包）
+// 重复，导致 release 的 checkReleaseDuplicateClasses 失败。全局排除该空 shim 模块。
+configurations.all {
+    exclude group: 'com.google.guava', module: 'listenablefuture'
+}
+
+dependencies {
+    // core library desugaring（flutter_local_notifications v22 依赖）
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+    // APK 注入引擎：dexlib2 运行时 + apksig 签名库（android/app/libs/）
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+}
