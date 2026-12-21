@@ -29,6 +29,12 @@ class _CardListPageState extends State<CardListPage> {
   int _totalPages = 0;
   int _onlineCount = 0; // 卡密当前在线人数（后台 onlineCount）
 
+  // 本地过滤分页（代理/备注空关键词、在线筛选）：
+  // 服务端 /single 的 cardOnline 是分页后才过滤、/recharge 根本不支持
+  // agentName/cardMark/online，所以这些模式在 App 端拉全量后本地过滤+分页
+  bool _clientMode = false;
+  List<Map<String, dynamic>> _fullList = []; // 本地过滤后的全量缓存
+
   // 搜索/分页参数
   int _current = 1;
   final int _pagesSize = 20;
@@ -95,11 +101,48 @@ class _CardListPageState extends State<CardListPage> {
     _loadCardList();
   }
 
+  /// 是否走本地过滤分页：
+  /// 在线筛选 / 代理、备注且未输入关键词（跳转到"代理生成的卡密 / 带备注的卡密"）
+  bool get _clientFilterActive =>
+      _searchField == 'online' ||
+      ((_searchField == 'remark' || _searchField == 'agent') &&
+          _searchKeyword.isEmpty);
+
+  /// 本地过滤全量数据
+  List<Map<String, dynamic>> _applyClientFilter(
+      List<Map<String, dynamic>> src) {
+    switch (_searchField) {
+      case 'agent':
+        return src
+            .where((c) =>
+                (c['agentName'] ?? '').toString().trim().isNotEmpty)
+            .toList();
+      case 'remark':
+        return src
+            .where((c) => (c['mark'] ?? '').toString().trim().isNotEmpty)
+            .toList();
+      case 'online':
+        // 服务端语义：online=0 在线 / 1 离线（兼容大小写不同的键名）
+        return src.where((c) {
+          final v = c['online'] ?? c['Online'] ?? c['cardOnline'];
+          return (v?.toString() ?? '1') == '0';
+        }).toList();
+    }
+    return src;
+  }
+
+  /// 本地过滤模式按当前页码切片
+  void _applyClientPage() {
+    final start = (_current - 1) * _pagesSize;
+    _cardList = _fullList.skip(start).take(_pagesSize).toList();
+  }
+
   /// 加载卡密列表
   Future<void> _loadCardList() async {
     if (!mounted) return;
     final request = ++_listRequest;
     setState(() => _loading = true);
+    _clientMode = _clientFilterActive;
     try {
       final searchData = <String, dynamic>{
         'current': _current,
@@ -120,15 +163,19 @@ class _CardListPageState extends State<CardListPage> {
         } else if (_searchField == 'agent') {
           searchData['agentName'] = _searchKeyword;
         }
-      } else if (_searchField == 'remark' || _searchField == 'agent') {
-        // 未输入关键词时用服务端 LIKE 通配 % 筛选：
-        // 代理模式 → 全部代理生成的卡密（agent 表 nickname 非空）
-        // 备注模式 → 全部带备注的卡密（mark 非空）
-        if (_searchField == 'remark') {
-          searchData['cardMark'] = '%';
-        } else {
-          searchData['agentName'] = '%';
+      }
+      if (_clientMode) {
+        // 本地过滤模式：一次拉全量（不带筛选条件），App 端过滤后本地分页。
+        // 服务端 /single 的 cardOnline 是分页后才过滤（会误判"没有数据"），
+        // /recharge 不支持 agentName/cardMark，必须这样做。
+        searchData['current'] = 1;
+        searchData['pagesSize'] = 100000;
+        if (_searchField == 'online') {
+          // 卡号关键词仍交给服务端（LIKE 条件在分页前，不影响结果）
+          searchData['card'] = _searchKeyword;
         }
+      } else if (_searchField == 'remark' || _searchField == 'agent') {
+        // 有关键词时走服务端 LIKE 筛选（条件在分页前，结果正确）
       }
       Map<String, dynamic> res;
       if (_appType == 1) {
@@ -178,12 +225,23 @@ class _CardListPageState extends State<CardListPage> {
         }
       }
 
+      if (_clientMode) {
+        // 本地过滤 + 本地分页
+        _fullList = _applyClientFilter(list);
+        total = _fullList.length;
+      }
+
       if (mounted) {
         setState(() {
-          _cardList = list;
+          if (_clientMode) {
+            _applyClientPage();
+          } else {
+            _cardList = list;
+          }
           _total = total;
           _totalPages =
               (_total / _pagesSize).ceil().clamp(1, 1 << 31);
+          if (_current > _totalPages) _current = _totalPages;
         });
       }
     } catch (_) {
@@ -693,28 +751,44 @@ class _CardListPageState extends State<CardListPage> {
   void _goToFirstPage() {
     if (_current != 1) {
       setState(() => _current = 1);
-      _loadCardList();
+      if (_clientMode) {
+        _applyClientPage();
+      } else {
+        _loadCardList();
+      }
     }
   }
 
   void _goToPrevPage() {
     if (_current > 1) {
       setState(() => _current--);
-      _loadCardList();
+      if (_clientMode) {
+        _applyClientPage();
+      } else {
+        _loadCardList();
+      }
     }
   }
 
   void _goToNextPage() {
     if (_current < _totalPages) {
       setState(() => _current++);
-      _loadCardList();
+      if (_clientMode) {
+        _applyClientPage();
+      } else {
+        _loadCardList();
+      }
     }
   }
 
   void _goToLastPage() {
     if (_current != _totalPages) {
       setState(() => _current = _totalPages);
-      _loadCardList();
+      if (_clientMode) {
+        _applyClientPage();
+      } else {
+        _loadCardList();
+      }
     }
   }
 
