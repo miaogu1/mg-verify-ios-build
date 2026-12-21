@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/network/api.dart';
 import '../../core/network/api_client.dart';
+import '../../providers/auth_provider.dart';
 import '../../widgets/card_time_sheet.dart';
 import '../../widgets/glass.dart';
 import '../single/single_card_detail_page.dart';
@@ -77,8 +79,18 @@ class _CardListPageState extends State<CardListPage> {
     super.dispose();
   }
 
-  /// 代理列表映射: 代理ID → 代理账号（详情「创建人账号」用, 应用切换时刷新）
-  Map<String, String> _agentAccountMap = {};
+  /// 代理列表映射: 代理ID → {name: 昵称, username: 账号}
+  /// （创建人名称/账号显示用, 应用切换时刷新）
+  Map<String, Map<String, String>> _agentMap = {};
+
+  /// 当前登录开发者的账号（开发者本人卡的「创建人账号」用）
+  String get _myUsername {
+    try {
+      return context.read<AuthProvider>().userInfo?.username ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
 
   Future<void> _loadAgentAccountMap() async {
     if (_appId.isEmpty) return;
@@ -92,13 +104,18 @@ class _CardListPageState extends State<CardListPage> {
       if (res['code'] != 1) return;
       final data = res['data'] is Map ? res['data'] as Map : {};
       final list = data['data'] is List ? data['data'] as List : [];
-      final map = <String, String>{};
+      final map = <String, Map<String, String>>{};
       for (final e in list.whereType<Map>()) {
         final id = (e['agentId'] ?? e['id'] ?? '').toString();
-        final name = (e['agentUsername'] ?? '').toString().trim();
-        if (id.isNotEmpty && name.isNotEmpty) map[id] = name;
+        // /agent/{appId} 联查 anc_agent: agent_name=昵称, agent_username=登录账号
+        final name = (e['agentName'] ?? e['agent_name'] ?? '').toString().trim();
+        final username =
+            (e['agentUsername'] ?? e['agent_username'] ?? '').toString().trim();
+        if (id.isNotEmpty && (name.isNotEmpty || username.isNotEmpty)) {
+          map[id] = {'name': name, 'username': username};
+        }
       }
-      if (mounted) setState(() => _agentAccountMap = map);
+      if (mounted) setState(() => _agentMap = map);
     } catch (_) {}
   }
 
@@ -387,6 +404,69 @@ class _CardListPageState extends State<CardListPage> {
       }
       _selectedCardIds.clear();
     });
+  }
+
+  /// 悬浮批量操作条（对齐代理端样式）：选中卡密后悬浮底部直接操作
+  Widget _buildFloatingBatchBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.14),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 8,
+        children: [
+          Text(
+            '已选 ${_selectedCardIds.length} 项',
+            style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textMain,
+                fontWeight: FontWeight.w600),
+          ),
+          if (_appType == 0) ...[
+            _floatBatchBtn('下线', _batchLogout),
+            _floatBatchBtn('解绑', _batchUnbind),
+          ],
+          _floatBatchBtn('启用', () => _batchToggleStatus(0, '批量启用成功')),
+          _floatBatchBtn('禁用', () => _batchToggleStatus(1, '批量禁用成功')),
+          if (_appType == 0) _floatBatchBtn('设置时间', _openAddTimeDialog),
+          _floatBatchBtn('删除', _batchDelete, danger: true),
+          _floatBatchBtn('取消', _clearAllSelected),
+        ],
+      ),
+    );
+  }
+
+  /// 悬浮批量操作按钮
+  Widget _floatBatchBtn(String text, VoidCallback onTap, {bool danger = false}) {
+    final color = danger ? AppColors.danger : AppColors.primary;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(left: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.10),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+              fontSize: 12, color: color, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
   }
 
   /// 打开批量操作对话框
@@ -838,27 +918,40 @@ class _CardListPageState extends State<CardListPage> {
     return agent.isNotEmpty;
   }
 
-  /// 创建人名称: 开发者制的卡显示「开发者本人」, 代理制的卡显示代理昵称
-  /// (兼容 agentName/agent_name 键; 代理昵称查不到时显示「未知代理」)。
+  /// 创建人名称: 开发者制的卡显示「开发者本人」,
+  /// 代理制的卡优先用代理列表映射出的昵称（代理筛选模式走导出接口,
+  /// 返回数据可能没有 agentName 字段）, 其次用卡数据自带 agentName,
+  /// 再不行用代理账号, 都查不到才显示「未知代理」。
   String _creatorName(Map<String, dynamic> card) {
     final role = card['createRole'];
     if (role != null && role.toString() == '0') return '开发者本人';
+    final id = (card['createId'] ?? card['create_id'] ?? '').toString();
+    final fromMap = id.isNotEmpty ? _agentMap[id] : null;
+    if (fromMap != null && (fromMap['name'] ?? '').isNotEmpty) {
+      return fromMap['name']!;
+    }
     for (final k in const ['agentName', 'agent_name', 'nickname', 'creator']) {
       final v = (card[k] ?? '').toString().trim();
       if (v.isNotEmpty) return v;
+    }
+    if (fromMap != null && (fromMap['username'] ?? '').isNotEmpty) {
+      return fromMap['username']!;
     }
     if (role != null) return '未知代理';
     return '开发者本人';
   }
 
-  /// 创建人账号: 代理制的卡按 create_id 在代理列表里映射出账号,
-  /// 开发者本人的卡显示「--」。
+  /// 创建人账号: 按 create_id 在代理列表里映射出代理登录账号;
+  /// 开发者本人的卡显示当前登录开发者自己的账号。
   String _creatorAccount(Map<String, dynamic> card) {
     final role = card['createRole'];
-    if (role == null || role.toString() == '0') return '--';
+    if (role != null && role.toString() == '0') {
+      final mine = _myUsername;
+      return mine.isEmpty ? '--' : mine;
+    }
     final id = (card['createId'] ?? card['create_id'] ?? '').toString();
     if (id.isEmpty) return '--';
-    return _agentAccountMap[id] ?? '--';
+    return _agentMap[id]?['username'] ?? '--';
   }
 
   /// 列表行备注概要
@@ -872,12 +965,11 @@ class _CardListPageState extends State<CardListPage> {
     if (mark.isNotEmpty) parts.add('备注:$mark');
     if (mac.isNotEmpty) parts.add('设备码:$mac');
     if (_isAgentCard(card)) {
-      final agent = (card['agentName'] ??
-              card['agent_name'] ??
-              '')
-          .toString()
-          .trim();
-      parts.add('创建人:${agent.isEmpty ? '代理' : agent}');
+      final name = _creatorName(card);
+      final account = _creatorAccount(card);
+      parts.add(account.isNotEmpty && account != '--'
+          ? '创建人:$name($account)'
+          : '创建人:$name');
     }
     return parts.join(' · ');
   }
@@ -928,9 +1020,18 @@ class _CardListPageState extends State<CardListPage> {
               _buildTopActionBar(),
               if (_cardList.isNotEmpty) _buildSelectToolbar(),
               Expanded(child: _buildCardList()),
-              if (_total > 0) _buildPagination(),
+              // 批量操作时悬浮条占据底部, 分页条暂时收起避免遮挡
+              if (_total > 0 && _selectedCardIds.isEmpty) _buildPagination(),
             ],
           ),
+          // 悬浮批量操作条：选中卡密后悬浮底部, 拉到列表任意位置都能直接操作
+          if (_selectedCardIds.isNotEmpty)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: _buildFloatingBatchBar(),
+            ),
         ],
       ),
     );

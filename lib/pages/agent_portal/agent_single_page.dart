@@ -39,9 +39,9 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   final Set<String> _expandedCards = {};
   int _total = 0;
   int _current = 1;
-  static const int _pagesSize = 10;
+  int _totalPages = 1;
+  static const int _pagesSize = 20;
   bool _loading = false;
-  bool _hasMore = true;
   final ScrollController _scrollCtrl = ScrollController();
   final TextEditingController _searchCtrl = TextEditingController();
   String _keyword = '';
@@ -67,7 +67,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   @override
   void initState() {
     super.initState();
-    _scrollCtrl.addListener(_onScroll);
   }
 
   @override
@@ -75,12 +74,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     _scrollCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    if (_scrollCtrl.position.extentAfter < 200) {
-      _loadMore();
-    }
   }
 
   /// 选择应用：重置列表与价格后重新加载
@@ -94,7 +87,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       _price = {};
       _total = 0;
       _current = 1;
-      _hasMore = true;
       _keyword = '';
       _searchCtrl.clear();
       _cardType = 9;
@@ -112,7 +104,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       _cards.clear();
       _selected.clear();
       _current = 1;
-      _hasMore = true;
     });
     if (_appId.isNotEmpty) _loadCards(reset: true);
   }
@@ -140,15 +131,15 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     }
   }
 
-  /// 加载卡密列表（reset=true 回到第一页，否则加载下一页）
+  /// 加载卡密列表（reset=true 回到第 1 页；与开发者端一致的服务端分页）
   Future<void> _loadCards({bool reset = false}) async {
     if (_appId.isEmpty || (_loading && !reset)) return;
     final request = ++_listRequest;
-    if (!reset && !_hasMore) return;
+    if (reset) _current = 1;
     setState(() => _loading = true);
     try {
       final res = await Api.agentSingleList({
-        'current': reset ? 1 : _current,
+        'current': _current,
         'pagesSize': _pagesSize,
         'appId': int.parse(_appId),
         'card': _keyword,
@@ -159,17 +150,12 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       final (list, total) = _parseList(res);
       if (mounted) {
         setState(() {
-          if (reset) {
-            _cards
-              ..clear()
-              ..addAll(list);
-            _current = 2;
-          } else {
-            _cards.addAll(list);
-            _current++;
-          }
+          _cards
+            ..clear()
+            ..addAll(list);
           _total = total;
-          _hasMore = _cards.length < total;
+          _totalPages = (total / _pagesSize).ceil().clamp(1, 1 << 31);
+          if (_current > _totalPages) _current = _totalPages;
         });
       }
     } catch (_) {
@@ -177,10 +163,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     } finally {
       if (mounted && request == _listRequest) setState(() => _loading = false);
     }
-  }
-
-  void _loadMore() {
-    if (_hasMore && !_loading) _loadCards();
   }
 
   Future<void> _refresh() async {
@@ -242,7 +224,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       _cards.clear();
       _selected.clear();
       _current = 1;
-      _hasMore = true;
     });
     if (_appId.isNotEmpty) _loadCards(reset: true);
   }
@@ -457,8 +438,18 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
             left: 16,
             right: 16,
             bottom: 12,
-            child: _buildBottomBar(),
+            child: _selected.isNotEmpty
+                ? _buildBatchBar()
+                : _buildBottomBar(),
           ),
+          // 分页条（与开发者端卡密列表一致，悬浮在底部操作栏上方）
+          if (_total > 0)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 64,
+              child: _buildPagination(),
+            ),
         ],
       ),
     );
@@ -476,11 +467,10 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       child: ListView(
         controller: _scrollCtrl,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 6, bottom: 90),
+        padding: const EdgeInsets.only(top: 6, bottom: 230),
         children: [
           _buildPriceCard(),
           _buildListHeader(),
-          _buildBatchBar(),
           if (_loading && _cards.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -507,16 +497,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2)),
                 ),
-              )
-            else if (!_hasMore)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(
-                  child: Text('没有更多了',
-                      style: TextStyle(
-                          fontSize: 12, color: AppColors.textLight)),
-                ),
               ),
+            const SizedBox(height: 8),
           ],
         ],
       ),
@@ -767,15 +749,22 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     );
   }
 
+  /// 悬浮批量操作条：选中卡密后悬浮在底部取代「添加卡密/导入自定义」栏，
+  /// 卡密拉到列表底部也能直接操作，不用再滚回顶部
   Widget _buildBatchBar() {
-    if (_selected.isEmpty) return const SizedBox.shrink();
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.primary.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.14),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -794,6 +783,127 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
           _batchBtn('删除', _batchDelete, danger: true),
           _batchBtn('取消', () => setState(_selected.clear)),
         ],
+      ),
+    );
+  }
+
+  // ========== 分页（与开发者端卡密列表一致） ==========
+
+  void _scrollToTop() {
+    if (_scrollCtrl.hasClients) {
+      _scrollCtrl.animateTo(0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut);
+    }
+  }
+
+  void _goToFirstPage() {
+    if (_current != 1) {
+      setState(() => _current = 1);
+      _scrollToTop();
+      _loadCards();
+    }
+  }
+
+  void _goToPrevPage() {
+    if (_current > 1) {
+      setState(() => _current--);
+      _scrollToTop();
+      _loadCards();
+    }
+  }
+
+  void _goToNextPage() {
+    if (_current < _totalPages) {
+      setState(() => _current++);
+      _scrollToTop();
+      _loadCards();
+    }
+  }
+
+  void _goToLastPage() {
+    if (_current != _totalPages) {
+      setState(() => _current = _totalPages);
+      _scrollToTop();
+      _loadCards();
+    }
+  }
+
+  Widget _buildPagination() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderLight),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.10),
+            blurRadius: 14,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('$_pagesSize条/页',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSub)),
+              const SizedBox(width: 16),
+              Text('共 $_total 条',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSub)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _pageBtn('首页', _current == 1, _goToFirstPage),
+              const SizedBox(width: 6),
+              _pageBtn('上一页', _current == 1, _goToPrevPage),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text(
+                  '$_current/$_totalPages',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textMain,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              _pageBtn('下一页', _current >= _totalPages, _goToNextPage),
+              const SizedBox(width: 6),
+              _pageBtn('尾页', _current >= _totalPages, _goToLastPage),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pageBtn(String text, bool disabled, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: disabled ? null : onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: disabled ? const Color(0xFFF5F7FA) : Colors.white,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: disabled ? const Color(0xFFEBEEF5) : const Color(0xFFDCDFE6),
+          ),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: disabled ? const Color(0xFFC0C4CC) : AppColors.textMain,
+          ),
+        ),
       ),
     );
   }

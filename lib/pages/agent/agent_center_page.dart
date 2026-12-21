@@ -9,6 +9,14 @@ import '../../core/storage/storage.dart';
 import '../../core/utils/system.dart';
 import '../../widgets/glass.dart';
 
+/// 成功提示文案：服务端成功响应 msg 固定为「ok」（response.OKData），
+/// 直接弹出来就是一个「ok」两个字，这里换成各操作自己的友好文案。
+String respMsg(Map<String, dynamic> res, String fallback) {
+  final m = (res['msg'] ?? '').toString().trim();
+  if (m.isEmpty || m == 'ok' || m == '获取成功') return fallback;
+  return m;
+}
+
 /// 代理中心主页面
 /// 入口：首页「代理管理」
 /// 包含：代理列表 / 分组管理 / 申请审核 / 代理默认规则
@@ -22,9 +30,9 @@ class AgentCenterPage extends StatefulWidget {
 class _AgentCenterPageState extends State<AgentCenterPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  // 当前应用类型（代理体系基于会员应用）：0=单码应用, 1=会员应用
-  // 注：后端 /app/{appType} 枚举为 0=单码、1=会员、2=全部；曾误用 1/2 导致单码与会员错位
-  String _appType = '1';
+  // 当前应用类型：0=单码应用, 1=会员应用, 2=全部（默认全部，
+  // 进页面应用下拉就直接列出单码+会员全部应用，不用来回切换）
+  String _appType = '2';
   String? _selectedAppId;
   String _selectedAppName = '';
 
@@ -184,7 +192,7 @@ class _AppSelectorState extends State<_AppSelector> {
           widget.onSelected(_chosen, _chosen == null ? '' : _nameOf(_chosen!));
         });
       } else {
-        showToast(res['msg']?.toString() ?? '应用加载失败');
+        showToast(respMsg(res, '应用加载失败'));
       }
     } catch (_) {
       showToast('应用加载失败，请检查网络');
@@ -212,6 +220,7 @@ class _AppSelectorState extends State<_AppSelector> {
           children: [
             SegmentedButton<String>(
               segments: const [
+                ButtonSegment(value: '2', label: Text('全部')),
                 ButtonSegment(value: '0', label: Text('单码应用')),
                 ButtonSegment(value: '1', label: Text('会员应用')),
               ],
@@ -368,7 +377,7 @@ class _AgentListTabState extends State<AgentListTab> {
           _applyAgentFilter();
         });
       } else {
-        showToast(res['msg']?.toString() ?? '代理列表加载失败');
+        showToast(respMsg(res, '代理列表加载失败'));
       }
     } catch (_) {
       showToast('代理列表加载失败');
@@ -729,10 +738,10 @@ class _AgentListTabState extends State<AgentListTab> {
                   await Api.rechargeAgent(agentId, _appId!, money);
               if (res['code'] == 1) {
                 Navigator.pop(ctx);
-                showToast(res['msg']?.toString() ?? '充值成功', success: true);
+                showToast(respMsg(res, '充值成功'), success: true);
                 _load();
               } else {
-                showToast(res['msg']?.toString() ?? '充值失败');
+                showToast(respMsg(res, '充值失败'));
               }
             },
             child: const Text('确定充值'),
@@ -786,10 +795,10 @@ class _AgentListTabState extends State<AgentListTab> {
                 final res = await Api.updateAgentAuth(editing);
                 if (res['code'] == 1) {
                   Navigator.pop(ctx);
-                  showToast(res['msg']?.toString() ?? '修改成功', success: true);
+                  showToast(respMsg(res, '修改成功'), success: true);
                   _load();
                 } else {
-                  showToast(res['msg']?.toString() ?? '修改失败');
+                  showToast(respMsg(res, '修改失败'));
                 }
               },
               child: const Text('确定授权'),
@@ -843,10 +852,10 @@ class _AgentListTabState extends State<AgentListTab> {
               final res = await Api.deleteAgent(id);
               if (res['code'] == 1) {
                 Navigator.pop(ctx);
-                showToast(res['msg']?.toString() ?? '删除成功', success: true);
+                showToast(respMsg(res, '删除成功'), success: true);
                 _load();
               } else {
-                showToast(res['msg']?.toString() ?? '删除失败');
+                showToast(respMsg(res, '删除失败'));
               }
             },
             child: const Text('删除'),
@@ -913,7 +922,7 @@ class _PrivatePriceSheetState extends State<_PrivatePriceSheet> {
           _boundGroupId = boundId;
         });
       } else {
-        showToast(res['msg']?.toString() ?? '分组加载失败');
+        showToast(respMsg(res, '分组加载失败'));
       }
     } catch (_) {
       showToast('加载失败');
@@ -926,10 +935,10 @@ class _PrivatePriceSheetState extends State<_PrivatePriceSheet> {
     final res = await Api.bindAgentGroup(
         appId: widget.appId, agentId: widget.agentId, groupId: groupId);
     if (res['code'] == 1) {
-      showToast(res['msg']?.toString() ?? '设置成功', success: true);
+      showToast(respMsg(res, '设置成功'), success: true);
       widget.onChanged?.call();
     } else {
-      showToast(res['msg']?.toString() ?? '设置失败');
+      showToast(respMsg(res, '设置失败'));
     }
   }
 
@@ -1024,7 +1033,7 @@ class _AgentGroupTabState extends State<AgentGroupTab> {
             : <Map<String, dynamic>>[];
         setState(() => _groups = list);
       } else {
-        showToast(res['msg']?.toString() ?? '分组加载失败');
+        showToast(respMsg(res, '分组加载失败'));
       }
     } catch (_) {
       showToast('分组加载失败');
@@ -1061,11 +1070,11 @@ class _AgentGroupTabState extends State<AgentGroupTab> {
               final res = await Api.deleteAgentGroup(ids);
               if (res['code'] == 1) {
                 Navigator.pop(ctx);
-                showToast(res['msg']?.toString() ?? '删除成功', success: true);
+                showToast(respMsg(res, '删除成功'), success: true);
                 _selected.clear();
                 _load();
               } else {
-                showToast(res['msg']?.toString() ?? '删除失败');
+                showToast(respMsg(res, '删除失败'));
               }
             },
             child: const Text('删除'),
@@ -1270,10 +1279,10 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
     final res = await Api.saveAgentGroup(data);
     if (res['code'] == 1) {
       if (mounted) Navigator.pop(context);
-      showToast(res['msg']?.toString() ?? '保存成功', success: true);
+      showToast(respMsg(res, '保存成功'), success: true);
       widget.onSaved?.call();
     } else {
-      showToast(res['msg']?.toString() ?? '保存失败');
+      showToast(respMsg(res, '保存失败'));
     }
   }
 
@@ -1395,10 +1404,10 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
               });
               if (res['code'] == 1) {
                 Navigator.pop(ctx);
-                showToast(res['msg']?.toString() ?? '操作成功', success: true);
+                showToast(respMsg(res, '操作成功'), success: true);
                 _load();
               } else {
-                showToast(res['msg']?.toString() ?? '操作失败');
+                showToast(respMsg(res, '操作失败'));
               }
             },
             child: Text(act),
@@ -1679,9 +1688,9 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
     if (res['code'] == 1) {
       // 保存成功：同步写本地缓存，保证重进 / 切换等级后能回显
       await _persistLocal();
-      showToast(res['msg']?.toString() ?? '配置保存成功', success: true);
+      showToast(respMsg(res, '配置保存成功'), success: true);
     } else {
-      showToast(res['msg']?.toString() ?? '保存失败');
+      showToast(respMsg(res, '保存失败'));
     }
   }
 
