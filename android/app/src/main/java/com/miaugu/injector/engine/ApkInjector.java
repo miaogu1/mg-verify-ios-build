@@ -3,8 +3,10 @@ package com.miaugu.injector.engine;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -50,6 +52,9 @@ public final class ApkInjector {
     /** 整包 baksmali/smali 重组认为安全的宿主方法数上限；超过则宁可中止也不整包重组（防 method_ids 打乱闪退） */
     private static final long METHOD_SAFE_LIMIT = 55000L;
 
+    /** 解包流式落盘阈值：非 dex/清单条目超过 2MB 写临时文件，不驻留内存（支撑不限大小的 APK 注入） */
+    private static final long SPILL_THRESHOLD = 2L * 1024 * 1024;
+
     /** 待跳过的签名文件（小写比较） */
     private static boolean isSignatureFile(String name) {
         if (name == null) {
@@ -89,16 +94,18 @@ public final class ApkInjector {
             out.delete();
         }
 
-        // ★ 内存预检：已开 largeHeap(512MB)。整包解压常驻内存 + dex 解析额外占用，
-        //   封顶留 30% 缓冲，400MB 以内(约 largeHeap 的 78%)可安全跑，超出直接给出
-        //   明确提示，避免 java.lang.OutOfMemoryError 硬崩。
+        // ★ 大小不限：解包改为流式落盘（大条目不驻留内存），整包体积不再受
+        //   largeHeap 约束；只需保证临时目录磁盘空间足够容纳解压内容。
+        final File tmpDir = new File(in.getParentFile(), "mginject_tmp_"
+                + Long.toHexString(System.currentTimeMillis()));
         try {
             long uSize = unpackedSize(in);
-            if (uSize > 400L * 1024 * 1024) {
+            long free = tmpDir.getFreeSpace();
+            if (free > 0 && uSize + (256L * 1024 * 1024) > free) {
                 cb.onState(InjectCallback.STATE_ERROR);
                 throw new IllegalArgumentException("目标 APK 解压后约 " + (uSize / 1024 / 1024)
-                        + "MB，已超出手机端注入安全内存（400MB）。请改用电脑端注入，"
-                        + "或先用压缩工具减小目标包体积。");
+                        + "MB，设备剩余空间不足（可用 " + (free / 1024 / 1024)
+                        + "MB）。请清理存储空间后重试。");
             }
         } catch (IOException ioe) {
             // 统计失败不阻断主流程（后续 unpack 会再报真实错误）
@@ -108,9 +115,12 @@ public final class ApkInjector {
         cb.onProgress("开始注入 -> " + in.getName());
 
         try {
-            // ---------- 1. 解包 ----------
+            // ---------- 1. 解包（大文件流式落盘到临时目录） ----------
             cb.onState(InjectCallback.STATE_UNPACK);
-            List<Entry> entries = unpack(in, cb);
+            if (!tmpDir.exists() && !tmpDir.mkdirs()) {
+                throw new IllegalStateException("无法创建注入临时目录: " + tmpDir);
+            }
+            List<Entry> entries = unpack(in, tmpDir, cb);
             cb.onProgress("解包完成，共 " + entries.size() + " 个条目");
 
             // ---------- 2. AXML 改写 ----------
@@ -472,7 +482,25 @@ public final class ApkInjector {
             cb.onState(InjectCallback.STATE_ERROR);
             cb.onProgress("注入失败: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             throw new RuntimeException(e);
+        } finally {
+            // 清理流式解包临时目录（大文件落盘用），无论成败都删
+            deleteRecursive(tmpDir);
         }
+    }
+
+    /** 递归删除目录/文件（临时解包目录清理） */
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) {
+            return;
+        }
+        File[] children = f.listFiles();
+        if (children != null) {
+            for (File c : children) {
+                deleteRecursive(c);
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
     }
 
     /* ---------------- 解包 ---------------- */
@@ -481,11 +509,23 @@ public final class ApkInjector {
         String name;
         byte[] data;
         boolean isDir;
+        /** 大文件流式落盘时的临时文件（data==null 时有效），重打包时边读边写不占内存 */
+        java.io.File file;
+        /** file 非 null 时的未压缩大小 */
+        long size;
 
         Entry(String name, byte[] data, boolean isDir) {
             this.name = name;
             this.data = data;
             this.isDir = isDir;
+        }
+
+        Entry(String name, java.io.File file, long size) {
+            this.name = name;
+            this.data = null;
+            this.isDir = false;
+            this.file = file;
+            this.size = size;
         }
     }
 
@@ -636,7 +676,14 @@ public final class ApkInjector {
         return total;
     }
 
-    private static List<Entry> unpack(File apk, InjectCallback cb) throws IOException {
+    /**
+     * ★ 解包（大文件流式落盘，不限制 APK 大小）：
+     *  - dex（classes*.dex）与 AndroidManifest.xml 必须驻留内存（后续 dex 处理/清单改写都要字节）；
+     *  - 其余条目超过 {@link #SPILL_THRESHOLD} 的直接流式写入临时目录，重打包时边读边写，
+     *    内存占用只与 dex/清单/小文件相关，不再受整包体积约束（此前 400MB 封顶因此放开）；
+     *  - 临时目录由调用方创建并在注入结束后删除。
+     */
+    private static List<Entry> unpack(File apk, File tmpDir, InjectCallback cb) throws IOException {
         List<Entry> list = new ArrayList<Entry>();
         ZipInputStream zis = new ZipInputStream(new java.io.BufferedInputStream(
                 new java.io.FileInputStream(apk)));
@@ -649,6 +696,24 @@ public final class ApkInjector {
                 }
                 if (e.isDirectory()) {
                     list.add(new Entry(name, new byte[0], true));
+                    continue;
+                }
+                boolean keepInMemory = name.matches("classes\\d*\\.dex")
+                        || MANIFEST_NAME.equals(name)
+                        || e.getSize() <= SPILL_THRESHOLD;
+                if (!keepInMemory) {
+                    File f = new File(tmpDir, "entry_" + list.size() + "_"
+                            + Integer.toHexString(name.hashCode()) + ".bin");
+                    java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
+                    byte[] buf = new byte[65536];
+                    int r;
+                    long total = 0;
+                    while ((r = zis.read(buf)) > 0) {
+                        fos.write(buf, 0, r);
+                        total += r;
+                    }
+                    fos.close();
+                    list.add(new Entry(name, f, total));
                     continue;
                 }
                 ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -825,7 +890,8 @@ public final class ApkInjector {
             // ★ 固定条目时间戳：保证两次注入整体字节逐字节一致（可复现）
             ze.setTime(ZIP_FIXED_TIME);
 
-            if (e.isDir || e.data.length == 0) {
+            long dataSize = e.data != null ? e.data.length : e.size;
+            if (e.isDir || dataSize == 0) {
                 ze.setMethod(ZipEntry.STORED);
                 ze.setSize(0);
                 ze.setCompressedSize(0);
@@ -840,10 +906,25 @@ public final class ApkInjector {
 
             if (stored) {
                 ze.setMethod(ZipEntry.STORED);
-                ze.setSize(e.data.length);
-                ze.setCompressedSize(e.data.length);
+                ze.setSize(dataSize);
+                ze.setCompressedSize(dataSize);
                 CRC32 crc = new CRC32();
-                crc.update(e.data);
+                if (e.data != null) {
+                    crc.update(e.data);
+                } else {
+                    // 流式落盘条目：边读边算 CRC（STORED 必须先给出 CRC 才能写 header）
+                    java.io.InputStream is = new java.io.BufferedInputStream(
+                            new FileInputStream(e.file));
+                    byte[] buf = new byte[65536];
+                    int r;
+                    try {
+                        while ((r = is.read(buf)) > 0) {
+                            crc.update(buf, 0, r);
+                        }
+                    } finally {
+                        is.close();
+                    }
+                }
                 ze.setCrc(crc.getValue());
                 // data 起始偏移 = 当前 offset + 本条目 local header 长度(30 + name, 无 extra)
                 int lh = 30 + utf8Len(e.name);
@@ -855,14 +936,14 @@ public final class ApkInjector {
                     ze.setExtra(extra);
                 }
                 zos.putNextEntry(ze);
-                zos.write(e.data);
+                writeEntryData(zos, e);
                 zos.closeEntry();
                 // 本条目实际占用 = local header(30+name+extra) + data + data descriptor(有size与crc则无descriptor)
                 int extra = ze.getExtra() == null ? 0 : ze.getExtra().length;
-                offset += (30 + utf8Len(e.name) + extra) + e.data.length;
+                offset += (30 + utf8Len(e.name) + extra) + dataSize;
             } else {
                 zos.putNextEntry(ze);
-                zos.write(e.data);
+                writeEntryData(zos, e);
                 zos.closeEntry();
                 // DEFLATED 条目有 12 字节 data descriptor；偏移对 DEFLATED 不要求对齐，但仍累加
                 int extra = ze.getExtra() == null ? 0 : ze.getExtra().length;
@@ -872,6 +953,25 @@ public final class ApkInjector {
         }
         zos.finish();
         zos.close();
+    }
+
+    /** 写条目数据：内存条目直接写，落盘条目流式拷贝（不整块读入内存） */
+    private static void writeEntryData(ZipOutputStream zos, Entry e) throws IOException {
+        if (e.data != null) {
+            zos.write(e.data);
+            return;
+        }
+        java.io.InputStream is = new java.io.BufferedInputStream(
+                new FileInputStream(e.file));
+        byte[] buf = new byte[65536];
+        int r;
+        try {
+            while ((r = is.read(buf)) > 0) {
+                zos.write(buf, 0, r);
+            }
+        } finally {
+            is.close();
+        }
     }
 
     /** fileName 的 UTF-8 字节长度（zip local header 里 name 是 UTF-8 字节） */

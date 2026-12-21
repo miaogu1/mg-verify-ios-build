@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 import '../../core/constants.dart';
 import '../../core/network/api.dart';
 import '../../services/remote_update_service.dart';
+import '../../widgets/feedback_panel.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/remote_dialog.dart';
+import '../mine/about_page.dart';
+import '../settings/settings_page.dart';
 import 'agent_common.dart';
 
 /// 代理端首页（对应网页端 /agt/agent-home）
@@ -114,7 +117,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
       {
         'image': '',
         'title': '平台公告与活动通知',
-        'subtitle': '最新优惠活动、系统公告尽在站内信',
+        'subtitle': '最新优惠活动、系统公告第一时间推送',
         'gradient': AppColors.vipGradient,
       },
     ];
@@ -139,11 +142,53 @@ class _AgentHomePageState extends State<AgentHomePage> {
     Navigator.of(context).pushNamed(route, arguments: args);
   }
 
+  /// 打开客服中心（与开发者端一致：远程配置的客服 QQ/微信/邮箱等）
+  void _openService() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '客服中心',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textMain,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '如需帮助，请通过以下方式联系我们',
+                style: TextStyle(fontSize: 13, color: AppColors.textLight),
+              ),
+              const SizedBox(height: 16),
+              FutureBuilder<RemoteUpdateConfig>(
+                future: RemoteUpdateService.instance.fetchConfig(),
+                builder: (context, snap) {
+                  final cfg = snap.data ?? RemoteUpdateConfig.empty();
+                  return FeedbackPanel(config: cfg);
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.pageBg,
-      appBar: AppBar(title: const Text('代理中心'), actions: [IconButton(tooltip: '站内信', icon: const Icon(Icons.notifications_outlined), onPressed: () => _push('/agentMessage'))]),
+      appBar: AppBar(title: const Text('代理中心'), actions: [IconButton(tooltip: '客服中心', icon: const Icon(Icons.notifications_outlined), onPressed: _openService)]),
       body: Stack(
         children: [
           const GlassBackground(),
@@ -311,14 +356,14 @@ class _AgentHomePageState extends State<AgentHomePage> {
     );
   }
 
-  /// 点击轮播图：有跳转链接则打开，否则跳转站内信（公告/通知）
+  /// 点击轮播图：有跳转链接则打开，否则打开客服中心
   void _onSwiperItemClick(Map<String, dynamic> item) {
     final clickUrl = (item['clickUrl'] ?? '').toString();
     if (clickUrl.isNotEmpty) {
       Navigator.of(context).pushNamed('/webview', arguments: {'url': clickUrl});
       return;
     }
-    _push('/agentMessage');
+    _openService();
   }
 
   /// 功能宫格：单码应用 / 会员应用 / 下级代理 / 对接大厅 / 应用申请 / 站内信 / 充值 / 订单
@@ -336,12 +381,18 @@ class _AgentHomePageState extends State<AgentHomePage> {
           () => _push('/agentDock')),
       _GridItem('应用申请', Icons.assignment_outlined, g[4],
           () => _push('/agentApply')),
-      _GridItem('站内信', Icons.notifications_outlined, g[5],
-          () => _push('/agentMessage')),
+      _GridItem('客服中心', Icons.headset_mic, g[5], _openService),
       _GridItem('余额充值', Icons.payment_outlined, g[6],
           () => _push('/agentRecharge')),
       _GridItem('订单历史', Icons.receipt_long_outlined, g[7],
           () => _push('/agentOrders')),
+      // 设置 / 关于我们（与开发者端「我的」页一致，功能全量搬运）
+      _GridItem('设置', Icons.settings_outlined, g[0],
+          () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SettingsPage()))),
+      _GridItem('关于我们', Icons.info_outline, g[1],
+          () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const AboutPage()))),
     ];
     final rows = <Widget>[];
     for (var r = 0; r < items.length; r += 4) {
