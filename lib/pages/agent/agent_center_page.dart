@@ -306,8 +306,12 @@ class AgentListTab extends StatefulWidget {
 }
 
 class _AgentListTabState extends State<AgentListTab> {
-  final _nameCtrl = TextEditingController();
-  final _usernameCtrl = TextEditingController();
+  // 搜索字段: all=账号或名称都能搜 / name=代理名称 / username=代理账号
+  String _searchField = 'all';
+  final _searchCtrl = TextEditingController();
+  // 服务端 GET /agent/{appId} 是全量返回（不支持 agentName/agentUsername 参数），
+  // 搜索在本地过滤: _allAgents 存全量, _agents 为过滤后展示集
+  List<Map<String, dynamic>> _allAgents = [];
 
   // 稳定 key：未选应用时 build 走 ListView、已选后走 Column，两种根结构切换会
   // 重建子树；给选择器固定 GlobalKey 让其 State 跨结构切换存活，避免反复重载闪烁。
@@ -315,7 +319,6 @@ class _AgentListTabState extends State<AgentListTab> {
 
   List<Map<String, dynamic>> _agents = [];
   String _agentKey = ''; // 对接密钥
-  int _page = 1;
   bool _loading = false;
 
   String? get _appId => widget.selectedAppId;
@@ -326,10 +329,15 @@ class _AgentListTabState extends State<AgentListTab> {
   }
 
   @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(AgentListTab old) {
     super.didUpdateWidget(old);
     if (old.selectedAppId != widget.selectedAppId) {
-      _page = 1;
       _load();
     }
   }
@@ -338,27 +346,26 @@ class _AgentListTabState extends State<AgentListTab> {
     if (_appId == null) return;
     setState(() => _loading = true);
     try {
+      // 服务端该接口全量返回（agentName/agentUsername 参数无效），搜索由本地过滤
       final res = await Api.getAgentList({
-        'current': _page,
-        'pagesSize': 10,
         'appId': _appId,
         'agentId': 0,
-        'agentName': _nameCtrl.text.trim(),
-        'agentUsername': _usernameCtrl.text.trim(),
       });
       if (res['code'] == 1) {
         final data = res['data'] is Map
             ? (res['data'] as Map).cast<String, dynamic>()
             : <String, dynamic>{};
+        final list = data['data'] is List
+            ? (data['data'] as List)
+                  .whereType<Map>()
+                  .map((e) => e.cast<String, dynamic>())
+                  .toList()
+            : <Map<String, dynamic>>[];
+        if (!mounted) return;
         setState(() {
           _agentKey = (data['key'] ?? '').toString();
-          final list = data['data'] is List
-              ? (data['data'] as List)
-                    .whereType<Map>()
-                    .map((e) => e.cast<String, dynamic>())
-                    .toList()
-              : <Map<String, dynamic>>[];
-          _agents = list;
+          _allAgents = list;
+          _applyAgentFilter();
         });
       } else {
         showToast(res['msg']?.toString() ?? '代理列表加载失败');
@@ -368,6 +375,32 @@ class _AgentListTabState extends State<AgentListTab> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// 本地过滤代理：按搜索字段匹配名称/账号（全部=两者任一命中）
+  void _applyAgentFilter() {
+    final kw = _searchCtrl.text.trim().toLowerCase();
+    bool hit(Map<String, dynamic> a, String key) =>
+        (a[key] ?? '').toString().toLowerCase().contains(kw);
+    setState(() {
+      _agents = kw.isEmpty
+          ? List.of(_allAgents)
+          : _allAgents.where((a) {
+              switch (_searchField) {
+                case 'name':
+                  return hit(a, 'agentName');
+                case 'username':
+                  return hit(a, 'agentUsername');
+                default:
+                  return hit(a, 'agentName') || hit(a, 'agentUsername');
+              }
+            }).toList();
+    });
+  }
+
+  /// 触发搜索（本地过滤，回第 1 页）
+  void _doAgentSearch() {
+    _applyAgentFilter();
   }
 
   @override
@@ -441,37 +474,59 @@ class _AgentListTabState extends State<AgentListTab> {
             ),
           ),
         ),
-        // 搜索框
+        // 搜索栏：字段下拉（全部/代理名称/代理账号）+ 输入框 + 搜索按钮
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '代理昵称',
+              Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _searchField,
                     isDense: true,
+                    style: const TextStyle(
+                        fontSize: 13, color: AppColors.textMain),
+                    items: const [
+                      DropdownMenuItem(value: 'all', child: Text('全部')),
+                      DropdownMenuItem(value: 'name', child: Text('代理名称')),
+                      DropdownMenuItem(
+                          value: 'username', child: Text('代理账号')),
+                    ],
+                    onChanged: (v) {
+                      if (v == null || v == _searchField) return;
+                      setState(() => _searchField = v);
+                      _doAgentSearch();
+                    },
                   ),
-                  onSubmitted: (_) => _load(),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: TextField(
-                  controller: _usernameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '代理账户名',
+                  controller: _searchCtrl,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _doAgentSearch(),
+                  decoration: InputDecoration(
+                    hintText: _searchField == 'name'
+                        ? '输入代理名称搜索'
+                        : (_searchField == 'username'
+                            ? '输入代理账号搜索'
+                            : '输入代理账号或名称搜索'),
                     isDense: true,
                   ),
-                  onSubmitted: (_) => _load(),
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
                 height: 44,
                 child: FilledButton(
-                  onPressed: _load,
+                  onPressed: _doAgentSearch,
                   child: const Text('搜索'),
                 ),
               ),

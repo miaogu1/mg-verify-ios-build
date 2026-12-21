@@ -819,86 +819,223 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     );
   }
 
+  /// 是否已过期：endTime 非空且早于当前时间
+  bool _isExpired(Map<String, dynamic> card) {
+    final raw = (card['endTime'] ?? '').toString();
+    if (raw.isEmpty) return false;
+    final parsed = DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+    if (parsed == null) return false;
+    return parsed.isBefore(DateTime.now());
+  }
+
+  /// 到期时间 + 倒计时（与开发者端卡密列表一致）
+  String _endTimeWithCountdown(dynamic endTime) {
+    final raw = (endTime ?? '').toString();
+    if (raw.isEmpty) return '未使用';
+    final parsed = DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+    if (parsed == null) return raw;
+    try {
+      final remain = parsed.difference(DateTime.now());
+      if (remain.isNegative) return '$raw（已到期）';
+      final days = remain.inDays;
+      final hours = remain.inHours % 24;
+      if (days > 0) return '$raw（剩 $days 天 $hours 小时）';
+      final mins = remain.inMinutes % 60;
+      final hours2 = remain.inHours;
+      if (hours2 > 0) return '$raw（剩 $hours2 小时 $mins 分）';
+      return '$raw（剩 ${remain.inSeconds} 秒）';
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  /// 卡片副标题摘要（与开发者端一致：状态 · 备注 · 设备码）
+  String _rowSubtitle(Map<String, dynamic> card) {
+    final mark = (card['mark'] ?? '').toString().trim();
+    final status = (card['isDisable'] ?? 0) == 0 ? '正常' : '禁用';
+    final mac = (card['mac'] ?? '').toString().trim();
+    final parts = <String>['状态:$status'];
+    if (mark.isNotEmpty) parts.add('备注:$mark');
+    if (mac.isNotEmpty) parts.add('设备码:$mac');
+    return parts.join(' · ');
+  }
+
+  /// 单个卡密卡片（与开发者端卡密列表同款式：卡号 + 摘要行 + 类型标签 + 行内操作,
+  /// 详情统一收进展开区行式展示）
   Widget _buildCardItem(Map<String, dynamic> card) {
     final id = (card['id'] ?? '').toString();
     final isSelected = _selected.contains(id);
     final expanded = _expandedCards.contains(id);
+    final expired = _isExpired(card);
     final isDisable = (card['isDisable'] ?? 0) == 1;
     final type = int.tryParse((card['type'] ?? -1).toString()) ?? -1;
+    final dotColor = expired
+        ? const Color(0xFFE53935)
+        : (isSelected ? AppColors.info : AppColors.textLight);
+    final cardText = (card['card'] ?? '').toString();
     return GlassCard(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.all(14),
-      radius: 14,
+      padding: EdgeInsets.zero,
+      radius: 12,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              GestureDetector(
-                onTap: () => _toggleSelect(id),
-                child: Icon(
-                  isSelected
-                      ? Icons.check_circle
-                      : Icons.radio_button_unchecked,
-                  size: 20,
-                  color: isSelected ? AppColors.primary : AppColors.textLight,
-                ),
-              ),
-              const SizedBox(width: 10),
-              StatusTag(kCardTypeLabels[type] ?? '未知类型',
-                  color: AppColors.primary),
-              const SizedBox(width: 6),
-              StatusTag(
-                isDisable ? '禁用' : '正常',
-                color: isDisable ? AppColors.danger : AppColors.success,
-              ),
-              const Spacer(),
-              // 单个删除：右侧小删除图标
-              GestureDetector(
-                onTap: () => _deleteOne(card),
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: AppColors.danger.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(8),
+          InkWell(
+            onTap: () => _toggleSelect(id),
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              child: Row(
+                children: [
+                  Icon(
+                    isSelected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                    color: isSelected ? AppColors.info : AppColors.textLight,
                   ),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.delete_outline,
-                      size: 18, color: AppColors.danger),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: dotColor,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                cardText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: expired
+                                      ? const Color(0xFFE53935)
+                                      : AppColors.textMain,
+                                  fontWeight: (expired || isSelected)
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _rowSubtitle(card),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textLight,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: expired
+                          ? const Color(0xFFFFEBEE)
+                          : AppColors.tagBlueBg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      expired ? '已过期' : (kCardTypeLabels[type] ?? '未知类型'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: expired
+                            ? const Color(0xFFE53935)
+                            : AppColors.info,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: '复制卡密',
+                    icon: const Icon(Icons.copy,
+                        size: 18, color: AppColors.textLight),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: cardText));
+                      if (mounted) showToast('卡密已复制', success: true);
+                    },
+                  ),
+                  IconButton(
+                    tooltip: '删除',
+                    icon: const Icon(Icons.delete_outline,
+                        size: 20, color: AppColors.textLight),
+                    onPressed: () => _deleteOne(card),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() {
+                      if (expanded) {
+                        _expandedCards.remove(id);
+                      } else {
+                        _expandedCards.add(id);
+                      }
+                    }),
+                    child: Icon(
+                      expanded
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      size: 20,
+                      color: AppColors.textLight,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 8),
-          SelectableText((card['card'] ?? '').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          TextButton.icon(onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: (card['card'] ?? '').toString()));
-            if (mounted) showToast('卡密已复制', success: true);
-          }, icon: const Icon(Icons.copy, size: 18), label: const Text('复制卡密')),
-          const SizedBox(height: 8),
-          const Divider(height: 24),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _meta('创建时间', card['createTime']),
-              _meta('到期时间', card['endTime']),
-              if (expanded) ...[
-              _meta('最后登录', card['lastLoginTime']),
-              _meta('机器码', card['mac']),
-              _meta('IP', card['ip']),
-              _meta('备注', card['mark']),
-              _meta('使用时间', card['fromTime'] ?? card['useTime'] ?? card['use_time']),
-              _meta('创建者ID', card['createId'] ?? card['creatorId'] ?? card['userId'] ?? card['uid']),
-              ],
-              Align(alignment: Alignment.centerRight, child: TextButton.icon(
-                key: ValueKey('card-details-$id'),
-                onPressed: () => setState(() { if (expanded) { _expandedCards.remove(id); } else { _expandedCards.add(id); } }),
-                icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18),
-                label: Text(expanded ? '收起详情' : '展开详情'),
-              )),
-            ],
-          ),
+          if (expanded)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFAFAFA),
+                border:
+                    Border(top: BorderSide(color: AppColors.borderLight)),
+              ),
+              child: Column(
+                children: [
+                  _meta('卡密状态',
+                      expired ? '已过期' : (isDisable ? '禁用中' : '正常')),
+                  _meta('卡密类型', kCardTypeLabels[type] ?? '未知类型'),
+                  _meta('卡密备注',
+                      (card['mark'] ?? '').toString().isEmpty
+                          ? '无'
+                          : card['mark'].toString()),
+                  _meta('绑定设备',
+                      (card['mac'] ?? '').toString().isEmpty
+                          ? '未绑定'
+                          : card['mac'].toString()),
+                  _meta('IP',
+                      (card['ip'] ?? '').toString().isEmpty
+                          ? '未登录'
+                          : card['ip'].toString()),
+                  _meta('创建时间', card['createTime']),
+                  _meta('使用时间',
+                      (card['fromTime'] ?? card['useTime'] ?? '')
+                              .toString()
+                              .isEmpty
+                          ? '未使用'
+                          : (card['fromTime'] ?? card['useTime']).toString()),
+                  _meta('最后登录',
+                      (card['lastLoginTime'] ?? '').toString().isEmpty
+                          ? '未登录'
+                          : card['lastLoginTime'].toString()),
+                  _meta('到期时间', _endTimeWithCountdown(card['endTime'])),
+                ],
+              ),
+            ),
         ],
       ),
     );

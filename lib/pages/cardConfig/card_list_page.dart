@@ -68,12 +68,38 @@ class _CardListPageState extends State<CardListPage> {
     _appType = int.tryParse((app['type'] ?? app['appType'] ?? 0).toString()) ??
         0;
     _loadCardList();
+    _loadAgentAccountMap();
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  /// 代理列表映射: 代理ID → 代理账号（详情「创建人账号」用, 应用切换时刷新）
+  Map<String, String> _agentAccountMap = {};
+
+  Future<void> _loadAgentAccountMap() async {
+    if (_appId.isEmpty) return;
+    try {
+      final res = await Api.getAgentList({
+        'current': 1,
+        'pagesSize': 1000,
+        'appId': _appId,
+        'agentId': 0,
+      });
+      if (res['code'] != 1) return;
+      final data = res['data'] is Map ? res['data'] as Map : {};
+      final list = data['data'] is List ? data['data'] as List : [];
+      final map = <String, String>{};
+      for (final e in list.whereType<Map>()) {
+        final id = (e['agentId'] ?? e['id'] ?? '').toString();
+        final name = (e['agentUsername'] ?? '').toString().trim();
+        if (id.isNotEmpty && name.isNotEmpty) map[id] = name;
+      }
+      if (mounted) setState(() => _agentAccountMap = map);
+    } catch (_) {}
   }
 
   /// 全选/取消全选本页
@@ -179,7 +205,10 @@ class _CardListPageState extends State<CardListPage> {
       }
       final searchData = <String, dynamic>{
         'current': _current,
-        'pagesSize': _pagesSize,
+        // 在线筛选: 服务端「先分页后筛在线」, 每页 20 张只有本页的在线卡会显示,
+        // 在线卡在别的页就看不见。改用单页拉满(服务端上限 100)一次扫 100 张,
+        // 100 张以内的应用一次就能显示全部在线卡; 更大的应用翻页继续扫
+        'pagesSize': _searchField == 'online' ? 100 : _pagesSize,
         'appId': _appId,
         'card': '',
         'agentName': '',
@@ -262,13 +291,15 @@ class _CardListPageState extends State<CardListPage> {
           // 在线模式 total 保持服务端全量数(先分页后筛在线, 与网页端一致),
           // 翻页可继续看其他页的在线卡
           _total = total;
-          _totalPages =
-              (_total / _pagesSize).ceil().clamp(1, 1 << 31);
+          _totalPages = (_total /
+                  (_searchField == 'online' ? 100 : _pagesSize))
+              .ceil()
+              .clamp(1, 1 << 31);
           if (_current > _totalPages) _current = _totalPages;
         });
-        if (_searchField == 'online' && list.isEmpty && _current == 1) {
+        if (_searchField == 'online' && list.isEmpty) {
           showToast(_onlineCount > 0
-              ? '第1页没有在线卡密，可翻页查看其他页（在线 $_onlineCount 人）'
+              ? '本页没有在线卡密，可翻页查看其他页（在线 $_onlineCount 人）'
               : '当前没有在线的卡密（客户端保持登录心跳才会在线）');
         }
       }
@@ -303,8 +334,11 @@ class _CardListPageState extends State<CardListPage> {
     if (expanding) _enrichCardInfo(cardId);
   }
 
-  /// 代理导出的卡缺 fromTime/endTime/lastLoginTime, 展开时按单卡详情接口补齐
+  /// 代理导出的卡缺 fromTime/endTime/lastLoginTime, 展开时按单卡详情接口补齐。
+  /// 仅单码应用调用（/single/info 是单码接口）; 会员应用绝不调——会员卡 id 与单码表
+  /// 自增 id 可能撞上别人应用的卡, 服务端归属校验失败会抛 -3999, App 被误踢回登录页。
   Future<void> _enrichCardInfo(dynamic cardId) async {
+    if (_appType != 0) return;
     final key = cardId.toString();
     final idx = _cardList
         .indexWhere((c) => (c['id'] ?? '').toString() == key);
@@ -804,23 +838,27 @@ class _CardListPageState extends State<CardListPage> {
     return agent.isNotEmpty;
   }
 
-  /// 创建人名称: createRole=0 开发者本人 / 非 0 代理昵称(兼容 agentName/agent_name 键,
-  /// 代理昵称缺失时兜底显示「代理」)。
+  /// 创建人名称: 开发者制的卡显示「开发者本人」, 代理制的卡显示代理昵称
+  /// (兼容 agentName/agent_name 键; 代理昵称查不到时显示「未知代理」)。
   String _creatorName(Map<String, dynamic> card) {
     final role = card['createRole'];
-    final isDev = role != null && role.toString() == '0';
-    if (!isDev) {
-      for (final k in const ['agentName', 'agent_name', 'nickname', 'creator']) {
-        final v = (card[k] ?? '').toString().trim();
-        if (v.isNotEmpty) return v;
-      }
-      return '代理';
-    }
-    for (final k in const ['nickname', 'creator']) {
+    if (role != null && role.toString() == '0') return '开发者本人';
+    for (final k in const ['agentName', 'agent_name', 'nickname', 'creator']) {
       final v = (card[k] ?? '').toString().trim();
-      if (v.isNotEmpty && role == null) return v;
+      if (v.isNotEmpty) return v;
     }
+    if (role != null) return '未知代理';
     return '开发者本人';
+  }
+
+  /// 创建人账号: 代理制的卡按 create_id 在代理列表里映射出账号,
+  /// 开发者本人的卡显示「--」。
+  String _creatorAccount(Map<String, dynamic> card) {
+    final role = card['createRole'];
+    if (role == null || role.toString() == '0') return '--';
+    final id = (card['createId'] ?? card['create_id'] ?? '').toString();
+    if (id.isEmpty) return '--';
+    return _agentAccountMap[id] ?? '--';
   }
 
   /// 列表行备注概要
@@ -1275,6 +1313,7 @@ class _CardListPageState extends State<CardListPage> {
                   _buildDetailRow('卡密备注',
                       (card['mark'] ?? '').toString().isEmpty ? '无' : card['mark'].toString()),
                   _buildDetailRow('创建人', _creatorName(card)),
+                  _buildDetailRow('创建人账号', _creatorAccount(card)),
                   _buildDetailRow('绑定设备',
                       (card['mac'] ?? '').toString().isEmpty ? '未绑定' : card['mac'].toString()),
                   _buildDetailRow('创建时间',
