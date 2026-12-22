@@ -678,9 +678,6 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                   }),
                                 );
                               }),
-                              const SizedBox(height: 10),
-                              _actionBtn('私有数据', Icons.data_object,
-                                  _openPrivateData),
                               const SizedBox(height: 4),
                               GestureDetector(
                                 onTap: _unbind,
