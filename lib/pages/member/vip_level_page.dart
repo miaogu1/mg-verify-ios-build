@@ -424,15 +424,15 @@ class _GrowthTabState extends State<_GrowthTab> {
 
   /// 与网站成长值规则字段保持一致：签到分普通/会员，权益含 9 档
   static const _benefitLabels = {
-    'hour': '小时',
-    'day': '天',
-    'week': '周',
-    'halfMonth': '半月',
-    'month': '月',
-    'quarter': '季度',
-    'halfYear': '半年',
-    'year': '年',
-    'always': '永久',
+    'hour': '充值小时卡',
+    'day': '充值天卡',
+    'week': '充值周卡',
+    'halfMonth': '充值半月卡',
+    'month': '充值月卡',
+    'quarter': '充值季度卡',
+    'halfYear': '充值半年卡',
+    'year': '充值年卡',
+    'always': '充值永久卡',
   };
 
   final Map<String, TextEditingController> _ctrls = {
@@ -532,11 +532,35 @@ class _GrowthTabState extends State<_GrowthTab> {
             padding: const EdgeInsets.all(14),
             radius: 12,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _rowCtrl('普通签到', _signNoVipCtrl, '普通用户每次签到成长值'),
+                const Text(
+                  '签到赠送成长值',
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textMain,
+                      fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                _rowCtrl(
+                    '普通用户签到', _signNoVipCtrl, '每次签到赠送成长值'),
                 const Divider(height: 20, color: AppColors.borderLight),
-                _rowCtrl('会员签到', _signIsVipCtrl, '会员用户每次签到成长值'),
+                _rowCtrl(
+                    '会员用户签到', _signIsVipCtrl, '每次签到赠送成长值'),
                 const Divider(height: 20, color: AppColors.borderLight),
+                const Text(
+                  '充值卡兑换赠送成长值',
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textMain,
+                      fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  '会员兑换对应充值卡时获得的成长值',
+                  style: TextStyle(fontSize: 12, color: AppColors.textLight),
+                ),
+                const SizedBox(height: 8),
                 for (final k in _benefitLabels.keys) ...[
                   _row(k, _benefitLabels[k]!),
                   if (k != _benefitLabels.keys.last)
@@ -568,7 +592,7 @@ class _GrowthTabState extends State<_GrowthTab> {
   }
 
   Widget _row(String key, String label) {
-    return _rowCtrl(label, _ctrls[key]!, '请输入$label卡成长值');
+    return _rowCtrl(label, _ctrls[key]!, '兑换时赠送成长值');
   }
 
   Widget _rowCtrl(
@@ -576,7 +600,7 @@ class _GrowthTabState extends State<_GrowthTab> {
     return Row(
       children: [
         SizedBox(
-          width: 80,
+          width: 112,
           child: Text(label,
               style: const TextStyle(
                   fontSize: 14,
