@@ -96,7 +96,10 @@ public final class ApkInjector {
 
         // ★ 大小不限：解包改为流式落盘（大条目不驻留内存），整包体积不再受
         //   largeHeap 约束；只需保证临时目录磁盘空间足够容纳解压内容。
-        final File tmpDir = new File(in.getParentFile(), "mginject_tmp_"
+        //   临时目录放在输出目录（保证可写）而非输入 APK 所在目录：用户直接选的
+        //   APK 可能位于 OTG/SAF 只读目录，若建在输入目录会创建失败。
+        File tmpBase = out.getParentFile() != null ? out.getParentFile() : in.getParentFile();
+        final File tmpDir = new File(tmpBase, "mginject_tmp_"
                 + Long.toHexString(System.currentTimeMillis()));
         try {
             long uSize = unpackedSize(in);
