@@ -658,6 +658,24 @@ class Api {
           Map<String, dynamic> data) =>
       _client.request(url: '/user/agent-rule', method: 'POST', data: data);
 
+  /// 单码代理默认制卡规则（GET /single/agent-rule/{level}）
+  static Future<Map<String, dynamic>> getSingleAgentRule(
+    String level,
+    String appId, {
+    bool quiet = false,
+  }) =>
+      _client.request(
+        url: '/single/agent-rule/$level',
+        method: 'GET',
+        data: {'appId': appId},
+        quiet: quiet,
+      );
+
+  /// 保存单码代理默认制卡规则（POST /single/agent-rule）
+  static Future<Map<String, dynamic>> saveSingleAgentRule(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/single/agent-rule', method: 'POST', data: data);
+
   // ========== 卡密相关 ==========
 
   /// 获取单码应用卡密列表

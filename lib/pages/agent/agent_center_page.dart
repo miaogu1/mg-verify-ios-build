@@ -36,6 +36,7 @@ class _AgentCenterPageState extends State<AgentCenterPage>
   String _appType = '2';
   String? _selectedAppId;
   String _selectedAppName = '';
+  int _selectedAppType = 0;
 
   @override
   void initState() {
@@ -50,10 +51,11 @@ class _AgentCenterPageState extends State<AgentCenterPage>
   }
 
   /// 应用被选中（子组件回调）
-  void _onAppSelected(String? id, String name) {
+  void _onAppSelected(String? id, String name, int type) {
     setState(() {
       _selectedAppId = id;
       _selectedAppName = name;
+      _selectedAppType = type;
     });
   }
 
@@ -101,6 +103,7 @@ class _AgentCenterPageState extends State<AgentCenterPage>
                 ),
                 AgentRuleTab(
                   selectedAppId: _selectedAppId,
+                  selectedAppType: _selectedAppType,
                 ),
               ],
             ),
@@ -123,7 +126,7 @@ class _AppSelector extends StatefulWidget {
 
   final String appType;
   final void Function(String type) onAppTypeChanged;
-  final void Function(String? id, String name) onSelected;
+  final void Function(String? id, String name, int type) onSelected;
 
   @override
   State<_AppSelector> createState() => _AppSelectorState();
@@ -168,6 +171,15 @@ class _AppSelectorState extends State<_AppSelector> {
     return '';
   }
 
+  int _typeOf(String id) {
+    for (final e in _filtered) {
+      if ((e['id'] ?? '').toString() == id) {
+        return int.tryParse('${e['type'] ?? 0}') ?? 0;
+      }
+    }
+    return 0;
+  }
+
   Future<void> _load() async {
     // 记录本次请求的类型；返回后若类型已切换则丢弃，避免旧请求覆盖新类型列表
     final reqType = widget.appType;
@@ -190,7 +202,11 @@ class _AppSelectorState extends State<_AppSelector> {
                 ? (_filtered.first['id'] ?? '').toString()
                 : null;
           }
-          widget.onSelected(_chosen, _chosen == null ? '' : _nameOf(_chosen!));
+          widget.onSelected(
+            _chosen,
+            _chosen == null ? '' : _nameOf(_chosen!),
+            _chosen == null ? 0 : _typeOf(_chosen!),
+          );
         });
       } else {
         showToast(respMsg(res, '应用加载失败'));
@@ -284,7 +300,7 @@ class _AppSelectorState extends State<_AppSelector> {
             setState(() {
               _chosen = v;
             });
-            widget.onSelected(v, _nameOf(v));
+            widget.onSelected(v, _nameOf(v), _typeOf(v));
           },
         ),
       ],
@@ -307,7 +323,7 @@ class AgentListTab extends StatefulWidget {
 
   final String appType;
   final void Function(String type) onAppTypeChanged;
-  final void Function(String? id, String name) onAppSelected;
+  final void Function(String? id, String name, int type) onAppSelected;
   final String? selectedAppId;
   final String? selectedAppName;
 
@@ -1529,12 +1545,17 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
 }
 
 /// ====================================================================
-/// 代理默认规则 Tab（会员应用代理金字塔）
+/// 代理默认规则 Tab（单码/会员应用代理金字塔）
 /// ====================================================================
 class AgentRuleTab extends StatefulWidget {
-  const AgentRuleTab({super.key, this.selectedAppId});
+  const AgentRuleTab({
+    super.key,
+    this.selectedAppId,
+    this.selectedAppType = 0,
+  });
 
   final String? selectedAppId;
+  final int selectedAppType;
 
   @override
   State<AgentRuleTab> createState() => _AgentRuleTabState();
@@ -1552,9 +1573,12 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
     'moneyHalfYear': TextEditingController(),
     'moneyYear': TextEditingController(),
     'moneyAlways': TextEditingController(),
+    'moneyCount': TextEditingController(),
     'register': TextEditingController(),
   };
   bool _loading = false;
+
+  bool get _isMember => widget.selectedAppType == 1;
 
   static const _levelLabels = ['总代理', '一级代理', '二级代理'];
   static const _priceKeys = [
@@ -1599,7 +1623,7 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
   /// 本地缓存 key（按应用 + 等级区分），用于保存后回显兜底：
   /// 即使后端回读字段与本地不一致，只要本地缓存存在，重新进入也不会被重置
   String get _cacheKey =>
-      'agent_rule_${widget.selectedAppId ?? ''}_$_level';
+      'agent_rule_${widget.selectedAppType}_${widget.selectedAppId ?? ''}_$_level';
 
   /// 把当前输入框值写入本地缓存
   Future<void> _persistLocal() async {
@@ -1644,7 +1668,8 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
   @override
   void didUpdateWidget(AgentRuleTab old) {
     super.didUpdateWidget(old);
-    if (old.selectedAppId != widget.selectedAppId) {
+    if (old.selectedAppId != widget.selectedAppId ||
+        old.selectedAppType != widget.selectedAppType) {
       _load();
     }
   }
@@ -1658,8 +1683,11 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
     try {
       // quiet: 该等级暂无配置时后端可能返回非1，此处不弹“请重试”，
       // 而是统一按“无配置”处理，保留缓存或填写 0 供用户设置后保存。
-      final res = await Api.getAgentRule('$_level', widget.selectedAppId!,
-          quiet: true);
+      final res = _isMember
+          ? await Api.getAgentRule('$_level', widget.selectedAppId!,
+              quiet: true)
+          : await Api.getSingleAgentRule('$_level', widget.selectedAppId!,
+              quiet: true);
       var hasReal = false;
       final real = <String, dynamic>{};
       if (res['code'] == 1 && res['data'] is Map) {
@@ -1700,10 +1728,15 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
       'appId': widget.selectedAppId,
       'level': _level,
     };
-    for (final e in _ctrls.entries) {
-      data[e.key] = double.tryParse(e.value.text.trim()) ?? 0;
+    final keys = _isMember
+        ? [..._priceKeys, 'register']
+        : [..._priceKeys, 'moneyCount'];
+    for (final key in keys) {
+      data[key] = double.tryParse(_ctrls[key]!.text.trim()) ?? 0;
     }
-    final res = await Api.saveAgentRule(data);
+    final res = _isMember
+        ? await Api.saveAgentRule(data)
+        : await Api.saveSingleAgentRule(data);
     if (res['code'] == 1) {
       // 保存成功：同步写本地缓存，保证重进 / 切换等级后能回显
       await _persistLocal();
@@ -1741,8 +1774,9 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
           },
         ),
         const SizedBox(height: 16),
-        const Text('充值卡价格',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+        Text(_isMember ? '充值卡价格' : '单码价格',
+            style:
+                const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         for (int i = 0; i < _priceKeys.length; i++)
           Padding(
@@ -1758,15 +1792,31 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
               ),
             ),
           ),
-        TextField(
-          controller: _ctrls['register'],
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: '注册卡价格',
-            suffixText: '元',
-            isDense: true,
+        if (!_isMember)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: TextField(
+              controller: _ctrls['moneyCount'],
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: '次数卡价格',
+                suffixText: '元',
+                isDense: true,
+              ),
+            ),
           ),
-        ),
+        if (_isMember)
+          TextField(
+            controller: _ctrls['register'],
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: '注册卡价格',
+              suffixText: '元',
+              isDense: true,
+            ),
+          ),
         const SizedBox(height: 8),
         const Text('若您不想让代理制某种类型的密钥，请填写0即可；若想单独给某个代理设置不同的价格，请跳转至代理中心处设置。',
             style: TextStyle(fontSize: 12, color: AppColors.warning)),
