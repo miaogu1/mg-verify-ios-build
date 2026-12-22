@@ -1029,9 +1029,20 @@ class _VipUserPageState extends State<VipUserPage> {
   }
 
   Widget _buildUserCard(Map<String, dynamic> u) {
-    final username = _username(u);
-    final endTime = _str(u, 'endTime', _str(u, 'end_time', '-'));
-    final status = _str(u, 'status', '');
+    final nickname = _str(u, 'nickname', '').trim();
+    final username = _str(u, 'username', _str(u, 'userName', '-'));
+    final displayName = nickname.isNotEmpty && nickname != '-'
+        ? nickname
+        : (username.isNotEmpty && username != '-' ? username : '未命名会员');
+    final growth = _str(u, 'growth', '0');
+    final memberLevel = _str(u, 'memberLevel', _str(u, 'member_level', '0'));
+    final endTime = _str(u, 'endTime', _str(u, 'end_time', ''));
+    final fromTime = _str(u, 'fromTime', _str(u, 'from_time', ''));
+    final isDisable =
+        _str(u, 'isDisable', _str(u, 'is_disable', '0')) == '1';
+    final online = _str(u, 'online', '0') == '1';
+    final mac = _str(u, 'mac', _str(u, 'mac_address', ''));
+    final ip = _str(u, 'ip', _str(u, 'bind_ip', ''));
     final userId = _str(u, 'userId', _str(u, 'id', ''));
     final id = _uid(u);
 
@@ -1069,33 +1080,54 @@ class _VipUserPageState extends State<VipUserPage> {
                     ),
                   ),
                 ),
-              Expanded(
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: AppColors.primary.withOpacity(0.12),
                 child: Text(
-                  username,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    color: AppColors.textMain,
-                    fontWeight: FontWeight.w600,
+                  displayName.substring(0, 1),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              if (status.isNotEmpty)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.tagBlueBg,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: AppColors.tagBlueBorder),
-                  ),
-                  child: Text(status,
-                      style: TextStyle(fontSize: 11, color: AppColors.primary)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        color: AppColors.textMain,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text('@$username',
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.textLight)),
+                  ],
                 ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
           if (userId.isNotEmpty) _kv('用户标识', userId),
-          _kv('到期时间', endTime),
+          _kv('成长值', growth),
+          _kv(
+              '会员等级',
+              (int.tryParse(memberLevel) ?? 0) > 0
+                  ? '$memberLevel 级会员'
+                  : '未定级'),
+          _kv('会员有效期', endTime.isEmpty ? '未设置' : endTime),
+          _kv('注册时间', fromTime.isEmpty ? '-' : fromTime),
+          _kv('状态', isDisable ? '已禁用' : '正常'),
+          _kv('在线状态', online ? '在线' : '离线'),
+          _kv('机器码', mac.isEmpty ? '未绑定' : mac),
+          _kv('绑定IP', ip.isEmpty ? '未绑定' : ip),
           const SizedBox(height: 10),
           Wrap(
             spacing: 6,
