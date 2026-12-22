@@ -1976,8 +1976,11 @@ class _VipUserPageState extends State<VipUserPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 72,
+            width: 88,
             child: Text(label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
                 style:
                     const TextStyle(fontSize: 13, color: AppColors.textLight)),
           ),
