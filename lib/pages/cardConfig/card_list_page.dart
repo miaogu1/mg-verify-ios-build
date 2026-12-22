@@ -1145,9 +1145,10 @@ class _CardListPageState extends State<CardListPage> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         radius: 12,
         shadow: false,
-        child: Row(
+        child: Column(
           children: [
-            Expanded(
+            SizedBox(
+              width: double.infinity,
               child: SegmentedButton<int>(
                 segments: const [
                   ButtonSegment(value: 0, label: Text('注册码')),
@@ -1182,16 +1183,30 @@ class _CardListPageState extends State<CardListPage> {
                 },
               ),
             ),
-            const SizedBox(width: 6),
-            TextButton.icon(
-              onPressed: _openVipUsers,
-              icon: const Icon(Icons.people_outline, size: 18),
-              label: const Text('用户列表', style: TextStyle(fontSize: 12)),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                visualDensity: VisualDensity.compact,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  onPressed: _openVipUsers,
+                  icon: const Icon(Icons.people_outline, size: 18),
+                  label: const Text('用户列表', style: TextStyle(fontSize: 12)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _openVipSignLog,
+                  icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                  label: const Text('签到日志', style: TextStyle(fontSize: 12)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1206,6 +1221,13 @@ class _CardListPageState extends State<CardListPage> {
         'appId': _appId,
         'app': {'id': _appId, 'name': _appName, 'type': _appType},
       },
+    );
+  }
+
+  void _openVipSignLog() {
+    Navigator.of(context).pushNamed(
+      '/vipSignLog',
+      arguments: {'appId': _appId},
     );
   }
 

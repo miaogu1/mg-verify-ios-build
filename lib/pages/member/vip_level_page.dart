@@ -5,8 +5,7 @@ import '../../core/network/api.dart';
 import '../../core/network/api_client.dart';
 import '../../widgets/glass.dart';
 
-/// 会员等级 / 成长值 / 签到（对应 uni-app 的 vipLevel.vue）
-/// Tab1 会员等级 | Tab2 成长值配置 | Tab3 签到日志 | Tab4 作业类型
+/// 会员等级 / 成长值规则（对应网站会员应用的「等级与成长」「成长值规则」）
 class VipLevelPage extends StatefulWidget {
   const VipLevelPage({super.key});
 
@@ -22,7 +21,7 @@ class _VipLevelPageState extends State<VipLevelPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
   }
 
   @override
@@ -33,7 +32,7 @@ class _VipLevelPageState extends State<VipLevelPage>
     final args = ModalRoute.of(context)?.settings.arguments;
     if (args is Map) {
       final tab = int.tryParse('${args['tab'] ?? ''}') ?? 0;
-      if (tab >= 0 && tab < 4) {
+      if (tab >= 0 && tab < 2) {
         _tabController.index = tab;
       }
     }
@@ -50,7 +49,7 @@ class _VipLevelPageState extends State<VipLevelPage>
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       appBar: AppBar(
-        title: const Text('会员等级'),
+        title: const Text('等级与成长'),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -60,9 +59,7 @@ class _VipLevelPageState extends State<VipLevelPage>
           unselectedLabelColor: AppColors.textLight,
           tabs: const [
             Tab(text: '会员等级'),
-            Tab(text: '成长值配置'),
-            Tab(text: '签到日志'),
-            Tab(text: '作业类型'),
+            Tab(text: '成长值规则'),
           ],
         ),
       ),
@@ -74,8 +71,6 @@ class _VipLevelPageState extends State<VipLevelPage>
             children: const [
               _LevelTab(),
               _GrowthTab(),
-              _SignLogTab(),
-              _WorkTypeTab(),
             ],
           ),
         ],

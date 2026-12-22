@@ -48,6 +48,7 @@ import 'pages/agent_portal/agent_orders_page.dart';
 import 'pages/dev/dev_center_page.dart';
 import 'pages/member/vip_user_page.dart';
 import 'pages/member/vip_level_page.dart';
+import 'pages/member/vip_sign_log_page.dart';
 import 'pages/member/work_type_page.dart';
 import 'pages/shop/shop_goods_page.dart';
 import 'pages/shop/shop_order_page.dart';
@@ -226,6 +227,7 @@ class CookieWebApp extends StatelessWidget {
               '/devCenter': (_) => const DevCenterPage(),
               '/vipUser': (_) => const VipUserPage(),
               '/vipLevel': (_) => const VipLevelPage(),
+              '/vipSignLog': (_) => const VipSignLogPage(),
               '/workType': (_) => const WorkTypePage(),
               '/shopGoods': (_) => const ShopGoodsPage(),
               '/shopOrder': (_) => const ShopOrderPage(),

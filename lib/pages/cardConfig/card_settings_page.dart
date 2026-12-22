@@ -40,7 +40,11 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
 
   static const _codeRules = ['纯数字', '大小写字母', '小写字母+数字', '大写字母+数字'];
   static const _customOptions = ['否', '是'];
-  static const _cardCategories = ['时长卡', '次数卡'];
+  List<String> get _cardCategories =>
+      _appType == 1 ? const ['充值卡', '注册卡'] : const ['时长卡', '次数卡'];
+  bool get _isMember => _appType == 1;
+  bool get _isMemberRegister => _isMember && _cardCategory == 1;
+  bool get _isSingleCount => !_isMember && _cardCategory == 1;
   static const _codeLengths = ['16位', '32位'];
   static const _codeTypes = [
     '小时卡',
@@ -94,14 +98,13 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
       return;
     }
     final keyUnit = _keyUnitCtrl.text.trim();
-    if (keyUnit.isEmpty) {
-      showToast(_cardCategory == 1 ? '请输入单码可使用次数' : '请输入卡密单位');
+    if (!_isMemberRegister && keyUnit.isEmpty) {
+      showToast(_isSingleCount ? '请输入单码可使用次数' : '请输入卡密单位');
       return;
     }
 
     final formData = <String, dynamic>{
       'appId': _appId,
-      'keyUnit': keyUnit,
       'keyComposition': _keyComposition,
       'keyCount': keyCount,
       'keyLength': _keyLength,
@@ -109,13 +112,19 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
       'keyPrefix': _keyPrefixCtrl.text.trim(),
       'keyPrefixStatus': _keyPrefixStatus,
       'keySuffix': _keySuffixCtrl.text.trim(),
-      'keyType': _cardCategory == 1 ? 9 : _keyType, // 次数卡 keyType=9
     };
+    if (!_isMemberRegister) {
+      formData['keyUnit'] = keyUnit;
+      // 单码次数卡 keyType=9；会员充值卡只用时长档位 0..8
+      formData['keyType'] = _isSingleCount ? 9 : _keyType;
+    }
 
     setState(() => _generating = true);
     try {
-      final res = _appType == 1
-          ? await Api.generateVipCards(formData)
+      final res = _isMember
+          ? (_isMemberRegister
+              ? await Api.generateVipRegisters(formData)
+              : await Api.generateVipCards(formData))
           : await Api.generateCards(formData);
       if (res['code'] == 1) {
         final data = res['data'];
@@ -309,49 +318,53 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          // 卡密单位输入框 + 时长档位下拉，同一行（对网页端 AncAddCard）
-          _buildFormRow(
-            label: _cardCategory == 1 ? '单码可使用次数' : '卡密单位',
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: _keyUnitCtrl,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.right,
-                    decoration: _inputDecoration(
-                        _cardCategory == 1 ? '请输入可使用次数' : '请输入卡密单位'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (_cardCategory == 0)
+          // 会员注册卡没有时长/面额选择；充值卡和单码卡才显示
+          if (!_isMemberRegister) ...[
+            const SizedBox(height: 16),
+            _buildFormRow(
+              label: _isSingleCount ? '单码可使用次数' : '卡密单位',
+              child: Row(
+                children: [
                   Expanded(
-                    flex: 2,
-                    child: _buildPicker(
-                      value: _codeTypes[_keyType],
-                      onTap: () => _showPickerDialog(
-                        '时长档位',
-                        _codeTypes,
-                        (index) => setState(() => _keyType = index),
-                      ),
-                    ),
-                  )
-                else
-                  const Expanded(
-                    flex: 2,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '次数卡',
-                        style: TextStyle(fontSize: 14, color: AppColors.textSub),
-                      ),
+                    flex: 3,
+                    child: TextField(
+                      controller: _keyUnitCtrl,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.right,
+                      decoration: _inputDecoration(_isSingleCount
+                          ? '请输入可使用次数'
+                          : '请输入卡密单位'),
                     ),
                   ),
-              ],
+                  const SizedBox(width: 8),
+                  if (_isSingleCount)
+                    const Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '次数卡',
+                          style: TextStyle(
+                              fontSize: 14, color: AppColors.textSub),
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      flex: 2,
+                      child: _buildPicker(
+                        value: _codeTypes[_keyType],
+                        onTap: () => _showPickerDialog(
+                          '时长档位',
+                          _codeTypes,
+                          (index) => setState(() => _keyType = index),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 16),
           _buildFormRow(
             label: '生成数量',

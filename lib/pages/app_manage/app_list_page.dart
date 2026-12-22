@@ -463,10 +463,6 @@ class _AppListPageState extends State<AppListPage> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _buildActionBtn('签到日志',
-                          () => _goToFunction('/vipLevel', app,
-                              extra: {'tab': 2})),
-                      const SizedBox(width: 8),
                       _buildActionBtn('等级配置',
                           () => _goToFunction('/vipLevel', app)),
                     ],

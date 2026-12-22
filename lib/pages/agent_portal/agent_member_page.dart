@@ -323,7 +323,9 @@ class _MemberCodeListState extends State<_MemberCodeList> {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (_) =>
-          _AddCodeDialog(title: _isRegister ? '添加注册码' : '添加充值码'),
+          _AddCodeDialog(
+              title: _isRegister ? '添加注册码' : '添加充值码',
+              isRegister: _isRegister),
     );
     if (result == null || !mounted) return;
     try {
@@ -826,7 +828,8 @@ class _MemberCodeListState extends State<_MemberCodeList> {
 /// 与网页端 AncAddCardAgent 组件字段一致
 class _AddCodeDialog extends StatefulWidget {
   final String title;
-  const _AddCodeDialog({required this.title});
+  final bool isRegister;
+  const _AddCodeDialog({required this.title, this.isRegister = false});
 
   @override
   State<_AddCodeDialog> createState() => _AddCodeDialogState();
@@ -843,7 +846,6 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
     {'value': 6, 'label': '半年卡'},
     {'value': 7, 'label': '年卡'},
     {'value': 8, 'label': '永久卡'},
-    {'value': 9, 'label': '次数卡'},
   ];
 
   int _keyType = 0;
@@ -873,27 +875,29 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DropdownButtonFormField<int>(
-              initialValue: _keyType,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: '卡密类型', isDense: true),
-              items: _typeOptions
-                  .map((o) => DropdownMenuItem(
-                        value: o['value'] as int,
-                        child: Text(o['label'] as String),
-                      ))
-                  .toList(),
-              onChanged: (v) => setState(() => _keyType = v ?? 0),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _keyUnitCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: '面额(时长单位/次数)', isDense: true),
-            ),
-            const SizedBox(height: 10),
+            if (!widget.isRegister) ...[
+              DropdownButtonFormField<int>(
+                initialValue: _keyType,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                    labelText: '卡密类型', isDense: true),
+                items: _typeOptions
+                    .map((o) => DropdownMenuItem(
+                          value: o['value'] as int,
+                          child: Text(o['label'] as String),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _keyType = v ?? 0),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _keyUnitCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                    labelText: '面额(时长单位)', isDense: true),
+              ),
+              const SizedBox(height: 10),
+            ],
             DropdownButtonFormField<int>(
               initialValue: _keyComposition,
               isExpanded: true,
