@@ -10,6 +10,7 @@ import '../../widgets/generated_cards_dialog.dart';
 import '../../widgets/gradient_button.dart';
 import 'agent_common.dart';
 import 'agent_create_card_page.dart';
+import 'agent_export_dialog.dart';
 
 /// 代理端单码应用页（对应网页端 /agt/agent-single）
 /// 功能：选择应用 → 展示单码价格 → 卡密列表（触底分页）→
@@ -505,7 +506,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: _selected.isNotEmpty
                     ? _buildBatchBar()
-                    : _buildBottomBar(),
+                    : const SizedBox.shrink(),
               ),
             ],
           ),
@@ -707,10 +708,34 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                                                     .withOpacity(0.4)),
                                           ),
                                           child: const Text('卡密列表',
-                                              style: TextStyle(fontSize: 12)),
+                                              style: TextStyle(fontSize: 11)),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () => showAgentExportDialog(
+                                                    context,
+                                                    appId: id,
+                                                    appName: name,
+                                                    isMember: false,
+                                                  ),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
+                                            foregroundColor: AppColors.info,
+                                            side: BorderSide(
+                                                color: AppColors.info
+                                                    .withOpacity(0.4)),
+                                          ),
+                                          child: const Text('导出卡密',
+                                              style: TextStyle(fontSize: 11)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
                                       Expanded(
                                         child: OutlinedButton(
                                           onPressed: id.isEmpty
@@ -725,13 +750,15 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                                           )),
                                           style: OutlinedButton.styleFrom(
                                             minimumSize: const Size(0, 38),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
                                             foregroundColor: AppColors.primary,
                                             side: BorderSide(
                                                 color: AppColors.primary
                                                     .withOpacity(0.4)),
                                           ),
                                           child: const Text('导入卡密',
-                                              style: TextStyle(fontSize: 12)),
+                                              style: TextStyle(fontSize: 11)),
                                         ),
                                       ),
                                     ],

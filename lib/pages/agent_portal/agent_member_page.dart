@@ -10,6 +10,7 @@ import '../../widgets/generated_cards_dialog.dart';
 import '../../widgets/gradient_button.dart';
 import 'agent_common.dart';
 import '../cardConfig/card_settings_page.dart';
+import 'agent_export_dialog.dart';
 
 /// 代理端会员应用页（对应网页端 /agt/agent-member）
 /// 两个 Tab：注册码 / 充值码，各自支持分页列表、添加、批量启用/禁用/删除
@@ -268,10 +269,10 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                                                     .withOpacity(0.4)),
                                           ),
                                           child: const Text('注册码列表',
-                                              style: TextStyle(fontSize: 12)),
+                                              style: TextStyle(fontSize: 11)),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: 6),
                                       Expanded(
                                         child: FilledButton(
                                           onPressed: id.isEmpty
@@ -280,10 +281,36 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                                                   _openMemberList(id, name, 1),
                                           style: FilledButton.styleFrom(
                                             minimumSize: const Size(0, 38),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
                                             backgroundColor: AppColors.purple,
                                           ),
                                           child: const Text('充值码列表',
-                                              style: TextStyle(fontSize: 12)),
+                                              style: TextStyle(fontSize: 11)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () => showAgentExportDialog(
+                                                    context,
+                                                    appId: id,
+                                                    appName: name,
+                                                    isMember: true,
+                                                  ),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
+                                            foregroundColor: AppColors.purple,
+                                            side: BorderSide(
+                                                color: AppColors.purple
+                                                    .withOpacity(0.4)),
+                                          ),
+                                          child: const Text('导出卡密',
+                                              style: TextStyle(fontSize: 11)),
                                         ),
                                       ),
                                     ],
@@ -731,14 +758,6 @@ class _MemberCodeListState extends State<_MemberCodeList> {
               Text(
                 _selected.isEmpty ? '共 $_total 条' : '已选 ${_selected.length} 条',
                 style: const TextStyle(fontSize: 12, color: AppColors.textLight),
-              ),
-              const SizedBox(width: 8),
-              GradientButton(
-                text: '添加',
-                height: 32,
-                fontSize: 12,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                onPressed: _showAddDialog,
               ),
             ],
           ),
