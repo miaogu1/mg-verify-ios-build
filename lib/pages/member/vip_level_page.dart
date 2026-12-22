@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
@@ -394,19 +396,24 @@ class _GrowthTab extends StatefulWidget {
 class _GrowthTabState extends State<_GrowthTab> {
   String _appId = '';
 
-  /// 键：sign, hour, day, week, halfMonth, month
-  static const _labelMap = {
-    'sign': '签到',
+  /// 与网站成长值规则字段保持一致：签到分普通/会员，权益含 9 档
+  static const _benefitLabels = {
     'hour': '小时',
     'day': '天',
     'week': '周',
     'halfMonth': '半月',
     'month': '月',
+    'quarter': '季度',
+    'halfYear': '半年',
+    'year': '年',
+    'always': '永久',
   };
 
   final Map<String, TextEditingController> _ctrls = {
-    for (final k in _labelMap.keys) k: TextEditingController(),
+    for (final k in _benefitLabels.keys) k: TextEditingController(),
   };
+  final _signNoVipCtrl = TextEditingController();
+  final _signIsVipCtrl = TextEditingController();
 
   bool _loaded = false;
 
@@ -424,6 +431,8 @@ class _GrowthTabState extends State<_GrowthTab> {
     for (final c in _ctrls.values) {
       c.dispose();
     }
+    _signNoVipCtrl.dispose();
+    _signIsVipCtrl.dispose();
     super.dispose();
   }
 
@@ -434,6 +443,18 @@ class _GrowthTabState extends State<_GrowthTab> {
       final data = res['data'];
       if (data is Map) {
         final map = data.cast<String, dynamic>();
+        dynamic sign = map['sign'];
+        if (sign is String && sign.isNotEmpty) {
+          try {
+            sign = jsonDecode(sign);
+          } catch (_) {
+            sign = null;
+          }
+        }
+        if (sign is Map) {
+          _signNoVipCtrl.text = (sign['noVip'] ?? '').toString();
+          _signIsVipCtrl.text = (sign['isVip'] ?? '').toString();
+        }
         for (final k in _ctrls.keys) {
           final v = map[k];
           if (v != null) {
@@ -448,9 +469,14 @@ class _GrowthTabState extends State<_GrowthTab> {
   }
 
   Future<void> _save() async {
-    Map<String, dynamic> payload = {'appId': _appId};
+    final noVip = int.tryParse(_signNoVipCtrl.text.trim()) ?? 0;
+    final isVip = int.tryParse(_signIsVipCtrl.text.trim()) ?? 0;
+    final payload = <String, dynamic>{
+      'appId': _appId,
+      'sign': jsonEncode({'noVip': noVip, 'isVip': isVip}),
+    };
     for (final k in _ctrls.keys) {
-      payload[k] = _ctrls[k]!.text.trim();
+      payload[k] = int.tryParse(_ctrls[k]!.text.trim()) ?? 0;
     }
     try {
       final res = await Api.saveGrowthConfig(payload);
@@ -481,9 +507,13 @@ class _GrowthTabState extends State<_GrowthTab> {
             radius: 12,
             child: Column(
               children: [
-                for (final k in _labelMap.keys) ...[
-                  _row(k, _labelMap[k]!),
-                  if (k != _labelMap.keys.last)
+                _rowCtrl('普通签到', _signNoVipCtrl, '普通用户每次签到成长值'),
+                const Divider(height: 20, color: AppColors.borderLight),
+                _rowCtrl('会员签到', _signIsVipCtrl, '会员用户每次签到成长值'),
+                const Divider(height: 20, color: AppColors.borderLight),
+                for (final k in _benefitLabels.keys) ...[
+                  _row(k, _benefitLabels[k]!),
+                  if (k != _benefitLabels.keys.last)
                     const Divider(height: 20, color: AppColors.borderLight),
                 ],
               ],
@@ -512,6 +542,11 @@ class _GrowthTabState extends State<_GrowthTab> {
   }
 
   Widget _row(String key, String label) {
+    return _rowCtrl(label, _ctrls[key]!, '请输入$label卡成长值');
+  }
+
+  Widget _rowCtrl(
+      String label, TextEditingController controller, String hint) {
     return Row(
       children: [
         SizedBox(
@@ -524,14 +559,15 @@ class _GrowthTabState extends State<_GrowthTab> {
         ),
         Expanded(
           child: TextField(
-            controller: _ctrls[key],
+            controller: controller,
             keyboardType: TextInputType.number,
             textAlign: TextAlign.right,
             style: const TextStyle(fontSize: 14, color: AppColors.textMain),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               isDense: true,
-              hintText: '请输入成长值',
-              hintStyle: TextStyle(fontSize: 13, color: AppColors.textLight),
+              hintText: hint,
+              hintStyle: const TextStyle(
+                  fontSize: 13, color: AppColors.textLight),
             ),
           ),
         ),
