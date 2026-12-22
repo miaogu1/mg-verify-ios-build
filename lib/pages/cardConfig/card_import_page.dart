@@ -5,6 +5,7 @@ import '../../core/network/api.dart';
 import '../../core/network/api_client.dart';
 import '../../widgets/info_card.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/wheel_datetime_picker.dart';
 
 /// 卡密导入页（对应网页端 /dev/single/import，密钥导入/手动导入）
 /// 与「生成卡密」不同：这里批量粘贴自定义卡密，可为每条指定类型与面额。
@@ -441,21 +442,13 @@ class _CardImportPageState extends State<CardImportPage> {
 
   Future<void> _pickTime(bool isFrom) async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: isFrom ? (_cardFromTime ?? now) : (_cardEndTime ?? now),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
+    final picked = await showWheelDateTimePicker(
+      context,
+      initial: isFrom ? (_cardFromTime ?? now) : (_cardEndTime ?? now),
     );
     if (picked == null || !mounted) return;
-    final withTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(now),
-    );
-    if (withTime == null || !mounted) return;
     setState(() {
-      final dt = DateTime(picked.year, picked.month, picked.day,
-          withTime.hour, withTime.minute);
+      final dt = picked;
       if (isFrom) {
         _cardFromTime = dt;
       } else {

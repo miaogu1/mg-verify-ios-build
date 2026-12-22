@@ -40,6 +40,7 @@ class _CardListPageState extends State<CardListPage> {
 
   // 搜索
   final _searchCtrl = TextEditingController();
+  final ScrollController _scrollCtrl = ScrollController();
   String _searchField = 'card'; // card|remark|agent|online
   String _searchKeyword = '';
 
@@ -83,6 +84,7 @@ class _CardListPageState extends State<CardListPage> {
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
@@ -218,9 +220,11 @@ class _CardListPageState extends State<CardListPage> {
   }
 
   /// 加载卡密列表
-  Future<void> _loadCardList() async {
+  Future<void> _loadCardList({bool keepScroll = false}) async {
     if (!mounted) return;
     if (_appType == 1 && _memberTab >= 2) return;
+    final savedOffset =
+        keepScroll && _scrollCtrl.hasClients ? _scrollCtrl.offset : 0.0;
     final request = ++_listRequest;
     setState(() => _loading = true);
     try {
@@ -346,7 +350,16 @@ class _CardListPageState extends State<CardListPage> {
       }
       showToast('获取卡密列表失败');
     } finally {
-      if (mounted && request == _listRequest) setState(() => _loading = false);
+      if (mounted && request == _listRequest) {
+        setState(() => _loading = false);
+        if (keepScroll) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_scrollCtrl.hasClients) return;
+            final max = _scrollCtrl.position.maxScrollExtent;
+            _scrollCtrl.jumpTo(savedOffset.clamp(0.0, max));
+          });
+        }
+      }
     }
   }
 
@@ -1007,28 +1020,28 @@ class _CardListPageState extends State<CardListPage> {
   void _goToFirstPage() {
     if (_current != 1) {
       setState(() => _current = 1);
-      _loadCardList();
+      _loadCardList(keepScroll: true);
     }
   }
 
   void _goToPrevPage() {
     if (_current > 1) {
       setState(() => _current--);
-      _loadCardList();
+      _loadCardList(keepScroll: true);
     }
   }
 
   void _goToNextPage() {
     if (_current < _totalPages) {
       setState(() => _current++);
-      _loadCardList();
+      _loadCardList(keepScroll: true);
     }
   }
 
   void _goToLastPage() {
     if (_current != _totalPages) {
       setState(() => _current = _totalPages);
-      _loadCardList();
+      _loadCardList(keepScroll: true);
     }
   }
 
@@ -1345,6 +1358,7 @@ class _CardListPageState extends State<CardListPage> {
       );
     }
     return ListView(
+      controller: _scrollCtrl,
       padding: const EdgeInsets.all(16),
       children: [
         for (var i = 0; i < _cardList.length; i++) ...[

@@ -991,9 +991,13 @@ class Api {
           Map<String, dynamic> data) =>
       _client.request(url: '/user/signs', method: 'GET', data: data);
 
-  /// 清空会员应用签到档案（DELETE /user/signs/{appId}）
-  static Future<Map<String, dynamic>> deleteVipUserSigns(String appId) =>
-      _client.request(url: '/user/signs/$appId', method: 'DELETE');
+  /// 删除会员签到记录（DELETE /user/signs/{appId}?ids=...；不传 ids 清空全部）
+  static Future<Map<String, dynamic>> deleteVipUserSigns(
+      String appId, {List<int>? ids}) {
+    final query = ids == null || ids.isEmpty ? '' : '?ids=${ids.join(',')}';
+    return _client.request(
+        url: '/user/signs/$appId$query', method: 'DELETE');
+  }
 
   /// 会员签到详情（GET /user/signs/{id}）
 

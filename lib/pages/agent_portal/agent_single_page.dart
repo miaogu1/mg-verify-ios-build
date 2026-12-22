@@ -825,7 +825,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   void _goToFirstPage() {
     if (_current != 1) {
       setState(() => _current = 1);
-      _scrollToTop();
       _loadCards();
     }
   }
@@ -833,7 +832,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   void _goToPrevPage() {
     if (_current > 1) {
       setState(() => _current--);
-      _scrollToTop();
       _loadCards();
     }
   }
@@ -841,7 +839,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   void _goToNextPage() {
     if (_current < _totalPages) {
       setState(() => _current++);
-      _scrollToTop();
       _loadCards();
     }
   }
@@ -849,7 +846,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   void _goToLastPage() {
     if (_current != _totalPages) {
       setState(() => _current = _totalPages);
-      _scrollToTop();
       _loadCards();
     }
   }

@@ -5,6 +5,7 @@ import '../../core/network/api.dart';
 import '../../core/network/api_client.dart';
 import '../../widgets/card_time_sheet.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/wheel_datetime_picker.dart';
 import 'vip_level_page.dart';
 import 'vip_sign_log_page.dart';
 import 'vip_user_detail_page.dart';
@@ -147,20 +148,7 @@ class _VipUserPageState extends State<VipUserPage> {
   // ===================== 新增用户 =====================
 
   Future<DateTime?> _pickDateTime(DateTime initial) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-    );
-    if (date == null || !mounted) return null;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null) return null;
-    return DateTime(
-        date.year, date.month, date.day, time.hour, time.minute, 0);
+    return showWheelDateTimePicker(context, initial: initial);
   }
 
   String _formatDateTime(DateTime dt) {
@@ -226,7 +214,7 @@ class _VipUserPageState extends State<VipUserPage> {
               TextField(
                 controller: growthCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '成长值'),
+                decoration: const InputDecoration(labelText: '账户成长值'),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -383,6 +371,76 @@ class _VipUserPageState extends State<VipUserPage> {
     }
   }
 
+  Future<void> _batchGrowth() async {
+    final ids = _selectedIds;
+    if (ids.isEmpty) return;
+    final ctrl = TextEditingController();
+    final deltaText = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('加减成长值'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType:
+              const TextInputType.numberWithOptions(signed: true),
+          decoration: const InputDecoration(
+            labelText: '成长值变化',
+            hintText: '正数增加，负数减少',
+            isDense: true,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    final delta = int.tryParse(deltaText?.trim() ?? '');
+    ctrl.dispose();
+    if (deltaText == null || delta == null || delta == 0 || !mounted) {
+      if (deltaText != null) showToast('请输入非零整数');
+      return;
+    }
+    try {
+      for (final id in ids) {
+        final u = _list.firstWhere(
+          (e) => _uid(e) == id,
+          orElse: () => <String, dynamic>{},
+        );
+        final current = int.tryParse(_str(u, 'growth', '0')) ?? 0;
+        final next = current + delta;
+        final res = await Api.updateVipUser({
+          'appId': int.tryParse(_appId) ?? _appId,
+          'id': id,
+          'nickname': _str(u, 'nickname', ''),
+          'password': '',
+          'growth': next < 0 ? 0 : next,
+          'isDisable':
+              int.tryParse(_str(u, 'isDisable', '0')) ?? 0,
+          'fromTime': _str(u, 'fromTime', ''),
+          'endTime': _str(u, 'endTime', ''),
+        });
+        if (res['code'] != 1) {
+          showToast(res['msg']?.toString() ?? '成长值修改失败');
+          return;
+        }
+      }
+      if (!mounted) return;
+      showToast('成长值已更新', success: true);
+      setState(_selected.clear);
+      _load();
+    } catch (_) {
+      // 已提示
+    }
+  }
+
   Future<void> _batchLogout() async {
     final ids = _selectedIds;
     if (ids.isEmpty) return;
@@ -480,16 +538,14 @@ class _VipUserPageState extends State<VipUserPage> {
               TextField(
                 controller: growthCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '成长值'),
+                decoration: const InputDecoration(labelText: '账户成长值'),
               ),
               TextField(
                 controller: fromTimeCtrl,
                 readOnly: true,
-                onTap: () => _pickInto(fromTimeCtrl),
                 decoration: const InputDecoration(
-                    labelText: '开始时间',
-                    hintText: '点击选择日期时间',
-                    suffixIcon: Icon(Icons.calendar_today, size: 18)),
+                    labelText: '开始时间（不可修改）',
+                    suffixIcon: Icon(Icons.lock_outline, size: 18)),
               ),
               TextField(
                 controller: endTimeCtrl,
@@ -1885,8 +1941,8 @@ class _VipUserPageState extends State<VipUserPage> {
               _floatBtn('启用', () => _batchDisable(0)),
               _floatBtn('禁用', () => _batchDisable(1)),
               _floatBtn('解绑', _batchUnbind),
+              _floatBtn('加减成长值', _batchGrowth),
               _floatBtn('删除', _batchDelete, danger: true),
-              _floatBtn('取消', () => setState(_selected.clear)),
             ],
           ),
         ],

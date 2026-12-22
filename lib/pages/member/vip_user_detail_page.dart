@@ -4,6 +4,7 @@ import '../../core/constants.dart';
 import '../../core/network/api.dart';
 import '../../core/network/api_client.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/wheel_datetime_picker.dart';
 import '../app_manage/key_config_page.dart';
 
 /// 会员用户详情页（对齐单码卡密详情页风格，包含用户配置和私有数据）
@@ -167,20 +168,7 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
   }
 
   Future<DateTime?> _pickDateTime(DateTime initial) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-    );
-    if (date == null || !mounted) return null;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null) return null;
-    return DateTime(
-        date.year, date.month, date.day, time.hour, time.minute, 0);
+    return showWheelDateTimePicker(context, initial: initial);
   }
 
   String _formatDateTime(DateTime dt) {

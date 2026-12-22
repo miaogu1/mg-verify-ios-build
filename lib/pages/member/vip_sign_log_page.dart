@@ -124,12 +124,17 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
     });
   }
 
-  Future<void> _clearAll() async {
+  Future<void> _clearSelected() async {
+    if (_selected.isEmpty) {
+      showToast('请先勾选要清空的签到记录');
+      return;
+    }
+    final ids = _selected.toList();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('清空签到档案'),
-        content: Text('将永久删除本应用全部 $_total 条签到记录，无法恢复，确定继续吗？'),
+        title: const Text('清空签到记录'),
+        content: Text('将永久删除已勾选的 ${ids.length} 条签到记录，无法恢复，确定继续吗？'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -145,12 +150,11 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
     );
     if (ok != true || !mounted) return;
     try {
-      final res = await Api.deleteVipUserSigns(_appId);
+      final res = await Api.deleteVipUserSigns(_appId, ids: ids);
       if (res['code'] == 1) {
-        showToast(res['msg']?.toString() ?? '签到档案已清空', success: true);
+        showToast(res['msg']?.toString() ?? '签到记录已清空', success: true);
         setState(() {
           _selected.clear();
-          _current = 1;
         });
         await _load();
       }
@@ -184,24 +188,12 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
                           16, 16, 16, _selected.isEmpty ? 16 : 90),
                       children: [
                         if (_total > 0)
-                          Row(
-                            children: [
-                              Text('共 $_total 条签到记录',
-                                  style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textLight)),
-                              const Spacer(),
-                              TextButton.icon(
-                                onPressed: _clearAll,
-                                icon: const Icon(Icons.delete_outline, size: 18),
-                                label: const Text('清空本应用档案',
-                                    style: TextStyle(fontSize: 12)),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: AppColors.danger,
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                              ),
-                            ],
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text('共 $_total 条签到记录',
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textLight)),
                           ),
                         if (_list.isNotEmpty) _buildSelectToolbar(),
                         ..._list.map(_card),
@@ -339,13 +331,9 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
                   fontWeight: FontWeight.w600)),
           const Spacer(),
           TextButton(
-            onPressed: _clearAll,
+            onPressed: _clearSelected,
             style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('清空本应用档案'),
-          ),
-          TextButton(
-            onPressed: () => setState(_selected.clear),
-            child: const Text('取消'),
+            child: const Text('清空勾选'),
           ),
         ],
       ),

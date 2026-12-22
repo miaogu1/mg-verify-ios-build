@@ -377,8 +377,15 @@ class _MemberCodeListState extends State<_MemberCodeList> {
         'keyComposition': result['keyComposition'],
         'keyLength': result['keyLength'],
         'keyCount': result['keyCount'],
+        'keyPrefixStatus':
+            ((result['keyPrefix'] ?? '').toString().isNotEmpty ||
+                    (result['keySuffix'] ?? '').toString().isNotEmpty)
+                ? 1
+                : 0,
         'keyPrefix': result['keyPrefix'] ?? '',
         'keySuffix': result['keySuffix'] ?? '',
+        if (_isRegister) 'keyType': 0,
+        if (_isRegister) 'keyUnit': 1,
         if (!_isRegister) 'keyType': result['keyType'],
         if (!_isRegister) 'keyUnit': 1,
       };

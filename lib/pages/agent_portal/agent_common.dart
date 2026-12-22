@@ -176,44 +176,113 @@ class _AgentAppSelectorState extends State<AgentAppSelector> {
       );
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('应用：',
-              style: TextStyle(fontSize: 13, color: AppColors.textSub)),
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              initialValue: widget.selectedAppId,
-              isExpanded: true,
-              decoration: InputDecoration(
-                isDense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                filled: true,
-                fillColor: Colors.white.withOpacity(0.7),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              items: _apps
-                  .map((a) => DropdownMenuItem(
-                        value: '${a['appId']}',
-                        child: Text(
-                          '${a['appName'] ?? '未命名'}'
-                          '${a['appType'] == 1 ? '(会员)' : ''}',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13),
+          const Row(
+            children: [
+              Text('我的应用',
+                  style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textMain,
+                      fontWeight: FontWeight.w600)),
+              Spacer(),
+              Text('点击卡片选择应用',
+                  style: TextStyle(fontSize: 11, color: AppColors.textLight)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 86,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _apps.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 9),
+              itemBuilder: (context, index) {
+                final app = _apps[index];
+                final id = '${app['appId']}';
+                final selected = id == widget.selectedAppId;
+                final isVip =
+                    int.tryParse('${app['appType'] ?? app['type'] ?? 0}') == 1;
+                final name = '${app['appName'] ?? app['name'] ?? '未命名'}';
+                return GestureDetector(
+                  onTap: () => widget.onSelected(id, name),
+                  child: Container(
+                    width: 154,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? AppColors.primary.withOpacity(0.10)
+                          : Colors.white.withOpacity(0.72),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: selected
+                            ? AppColors.primary.withOpacity(0.55)
+                            : AppColors.borderLight,
+                        width: selected ? 1.4 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.apps,
+                                size: 18,
+                                color: selected
+                                    ? AppColors.primary
+                                    : AppColors.textLight),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: selected
+                                        ? AppColors.primary
+                                        : AppColors.textMain),
+                              ),
+                            ),
+                            if (selected)
+                              Icon(Icons.check_circle,
+                                  size: 16, color: AppColors.primary),
+                          ],
                         ),
-                      ))
-                  .toList(),
-              onChanged: (v) {
-                if (v == null) return;
-                final app = _apps.firstWhere(
-                    (a) => '${a['appId']}' == v,
-                    orElse: () => <String, dynamic>{});
-                widget.onSelected(
-                    v, app['appName']?.toString() ?? '');
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: (isVip
+                                        ? AppColors.purple
+                                        : AppColors.primary)
+                                    .withOpacity(0.10),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(isVip ? '会员应用' : '单码应用',
+                                  style: TextStyle(
+                                      fontSize: 10,
+                                      color: isVip
+                                          ? AppColors.purple
+                                          : AppColors.primary)),
+                            ),
+                            const SizedBox(width: 6),
+                            Text('ID ${app['appId'] ?? '-'}',
+                                style: const TextStyle(
+                                    fontSize: 10, color: AppColors.textLight)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
               },
             ),
           ),
