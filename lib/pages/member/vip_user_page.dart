@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/constants.dart';
 import '../../core/network/api.dart';
 import '../../core/network/api_client.dart';
+import '../../widgets/card_time_sheet.dart';
 import '../../widgets/glass.dart';
 
 /// 会员用户管理（对应 uni-app 的 vipUser.vue）
 class VipUserPage extends StatefulWidget {
-  const VipUserPage({super.key});
+  const VipUserPage({super.key, this.embedded = false, this.appId});
+
+  final bool embedded;
+  final String? appId;
 
   @override
   State<VipUserPage> createState() => _VipUserPageState();
@@ -26,6 +30,7 @@ class _VipUserPageState extends State<VipUserPage> {
 
   final List<Map<String, dynamic>> _list = [];
   bool _isLoading = false;
+  final Set<int> _selected = {};
 
   bool _initialized = false;
   @override
@@ -35,7 +40,7 @@ class _VipUserPageState extends State<VipUserPage> {
     _initialized = true;
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    _appId = (args?['appId'] ?? '').toString();
+    _appId = (widget.appId ?? args?['appId'] ?? '').toString();
     _load();
   }
 
@@ -158,6 +163,306 @@ class _VipUserPageState extends State<VipUserPage> {
   }
 
   // ===================== 加时 / 减时 =====================
+
+  int? _uid(Map<String, dynamic> u) =>
+      int.tryParse(_str(u, 'userId', _str(u, 'id', '')));
+
+  List<int> get _selectedIds => _selected.toList();
+
+  String _username(Map<String, dynamic> u) =>
+      _str(u, 'username', _str(u, 'userName', '-'));
+
+  Future<void> _submitAddTime(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final change = await showCardTimeSheet(context, ids.length);
+    if (!mounted || change == null) return;
+    try {
+      final res = await Api.vipUserAddTime({
+        'appId': _appId,
+        'ids': ids,
+        'doCondition': 2,
+        'doTime': change.seconds,
+        'doType': change.doType,
+      });
+      if (res['code'] == 1) {
+        showToast(res['msg']?.toString() ?? '时间已更新', success: true);
+        if (mounted) setState(_selected.clear);
+        _load();
+      }
+    } catch (_) {
+      // 接口层已提示
+    }
+  }
+
+  Future<void> _batchAddTime() => _submitAddTime(_selectedIds);
+
+  Future<void> _batchDisable(int status) async {
+    final ids = _selectedIds;
+    if (ids.isEmpty) return;
+    final label = status == 0 ? '启用' : '禁用';
+    final ok = await _confirm('$label会员', '确定要$label已选择的 ${ids.length} 位会员吗？');
+    if (ok != true || !mounted) return;
+    try {
+      final res = await Api.vipUserDisable({
+        'appId': _appId,
+        'ids': ids,
+        'status': status,
+      });
+      if (res['code'] == 1) {
+        showToast('批量$label成功', success: true);
+        if (mounted) setState(_selected.clear);
+        _load();
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _batchUnbind() async {
+    final ids = _selectedIds;
+    if (ids.isEmpty) return;
+    final ok = await _confirm('解绑会员', '确定要解绑已选择的 ${ids.length} 位会员吗？');
+    if (ok != true || !mounted) return;
+    try {
+      final res = await Api.vipUserUnbind({'appId': _appId, 'ids': ids});
+      if (res['code'] == 1) {
+        showToast('批量解绑成功', success: true);
+        if (mounted) setState(_selected.clear);
+        _load();
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _batchDelete() async {
+    final ids = _selectedIds;
+    if (ids.isEmpty) return;
+    final ok = await _confirm('删除会员', '确定要删除已选择的 ${ids.length} 位会员吗？此操作不可恢复。');
+    if (ok != true || !mounted) return;
+    try {
+      final res = await Api.deleteVipUsers(int.parse(_appId), ids);
+      if (res['code'] == 1) {
+        showToast('批量删除成功', success: true);
+        if (mounted) setState(_selected.clear);
+        _load();
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<bool?> _confirm(String title, String message) {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _logoutAll() async {
+    final ok = await _confirm('全部下线', '确定让当前应用的全部会员下线吗？');
+    if (ok != true || !mounted) return;
+    try {
+      final res = await Api.vipUserLogoutAll(int.parse(_appId));
+      if (res['code'] == 1) {
+        showToast(res['msg']?.toString() ?? '已全部下线', success: true);
+        _load();
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _editUser(Map<String, dynamic> user) async {
+    final id = _uid(user);
+    if (id == null) return;
+    Map<String, dynamic> data = Map<String, dynamic>.from(user);
+    try {
+      final res = await Api.getVipUserDetail(id);
+      if (res['data'] is Map) data = Map<String, dynamic>.from(res['data'] as Map);
+    } catch (_) {
+      // 使用列表行数据兜底
+    }
+    if (!mounted) return;
+    final nicknameCtrl = TextEditingController(text: _str(data, 'nickname'));
+    final usernameCtrl = TextEditingController(text: _username(data));
+    final passwordCtrl = TextEditingController();
+    final growthCtrl = TextEditingController(text: _str(data, 'growth', '0'));
+    final fromTimeCtrl = TextEditingController(text: _str(data, 'fromTime'));
+    final endTimeCtrl = TextEditingController(text: _str(data, 'endTime'));
+    var isDisable = _str(data, 'isDisable', '0') == '1';
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('编辑会员'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                controller: nicknameCtrl,
+                decoration: const InputDecoration(labelText: '昵称'),
+              ),
+              TextField(
+                controller: usernameCtrl,
+                readOnly: true,
+                decoration: const InputDecoration(labelText: '登录账号'),
+              ),
+              TextField(
+                controller: passwordCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                    labelText: '重置密码（留空不变）'),
+              ),
+              TextField(
+                controller: growthCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '成长值'),
+              ),
+              TextField(
+                controller: fromTimeCtrl,
+                decoration: const InputDecoration(
+                    labelText: '开始时间', hintText: 'YYYY-MM-DD HH:mm:ss'),
+              ),
+              TextField(
+                controller: endTimeCtrl,
+                decoration: const InputDecoration(
+                    labelText: '到期时间', hintText: 'YYYY-MM-DD HH:mm:ss'),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('禁用账号'),
+                value: isDisable,
+                onChanged: (v) => setDialogState(() => isDisable = v),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    try {
+      final res = await Api.updateVipUser({
+        'appId': _appId,
+        'id': id,
+        'nickname': nicknameCtrl.text.trim(),
+        'password': passwordCtrl.text,
+        'growth': int.tryParse(growthCtrl.text.trim()) ?? 0,
+        'isDisable': isDisable ? 1 : 0,
+        'fromTime': fromTimeCtrl.text.trim(),
+        'endTime': endTimeCtrl.text.trim(),
+      });
+      if (res['code'] == 1) {
+        showToast(res['msg']?.toString() ?? '保存成功', success: true);
+        _load();
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  static const _privateFields = [
+    ['bindIp', '绑定IP'],
+    ['bindMac', '绑定机器码'],
+    ['unbind', '允许解绑'],
+    ['unbindTime', '解绑扣时'],
+    ['unbindMac', '解绑机器码'],
+    ['unbindCount', '解绑次数'],
+    ['macMore', '多设备登录'],
+    ['macMoreCount', '多设备数量'],
+    ['macOnlineRule', '多设备在线规则'],
+    ['heartTime', '心跳时间'],
+    ['heartCount', '心跳次数'],
+    ['heartExtentTime', '心跳延长'],
+    ['register', '允许注册'],
+    ['registerMode', '注册模式'],
+    ['registerTime', '注册时长'],
+    ['registerTimeUnit', '注册时长单位'],
+  ];
+
+  Future<void> _showPrivateData(Map<String, dynamic> user) async {
+    final id = _uid(user);
+    if (id == null) return;
+    Map<String, dynamic> config = {};
+    try {
+      final res = await Api.getVipUserPrivate(id);
+      final data = res['data'];
+      if (data is Map && data['config'] is Map) {
+        config = Map<String, dynamic>.from(data['config'] as Map);
+      } else if (data is Map) {
+        config = Map<String, dynamic>.from(data);
+      }
+    } catch (_) {
+      // 无配置时使用空表单
+    }
+    if (!mounted) return;
+    final ctrls = <String, TextEditingController>{
+      for (final f in _privateFields)
+        f[0]!: TextEditingController(text: _str(config, f[0]!, '0')),
+    };
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('私有数据 - ${_username(user)}'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final f in _privateFields)
+              TextField(
+                controller: ctrls[f[0]!],
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                    labelText: f[1]!, isDense: true),
+              ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true || !mounted) return;
+    try {
+      final payload = <String, dynamic>{'appId': _appId, 'userId': id};
+      for (final f in _privateFields) {
+        payload[f[0]!] = int.tryParse(ctrls[f[0]!]!.text.trim()) ?? 0;
+      }
+      final res = await Api.saveVipUserPrivate(payload);
+      if (res['code'] == 1) {
+        showToast(res['msg']?.toString() ?? '保存成功', success: true);
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
 
   Future<void> _addTime() async {
     final sel = await _showSelectUser();
@@ -349,29 +654,38 @@ class _VipUserPageState extends State<VipUserPage> {
 
   @override
   Widget build(BuildContext context) {
+    final body = Stack(
+      children: [
+        const GlassBackground(),
+        RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, _selected.isEmpty ? 16 : 96),
+            children: [
+              _buildToolbar(),
+              const SizedBox(height: 14),
+              if (_list.isEmpty)
+                _buildEmpty()
+              else
+                ..._list.map(_buildUserCard),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+        if (_selected.isNotEmpty)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            child: _buildFloatingBatchBar(),
+          ),
+      ],
+    );
+    if (widget.embedded) return body;
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       appBar: AppBar(title: const Text('会员用户管理')),
-      body: Stack(
-        children: [
-          const GlassBackground(),
-          RefreshIndicator(
-            onRefresh: _load,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _buildToolbar(),
-                const SizedBox(height: 14),
-                if (_list.isEmpty)
-                  _buildEmpty()
-                else
-                  ..._list.map(_buildUserCard),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-        ],
-      ),
+      body: body,
     );
   }
 
@@ -386,9 +700,7 @@ class _VipUserPageState extends State<VipUserPage> {
       child: Row(
         children: [
           _buildToolBtn('新增用户', Icons.person_add, _addUser),
-          _buildToolBtn('加时/减时', Icons.timer, _addTime),
-          _buildToolBtn('下线', Icons.power_settings_new, () => _logoutForAll()),
-          _buildToolBtn('解绑', Icons.link_off, () => _unbindForAll()),
+          _buildToolBtn('全部下线', Icons.power_settings_new, _logoutAll),
         ],
       ),
     );
@@ -428,10 +740,11 @@ class _VipUserPageState extends State<VipUserPage> {
   }
 
   Widget _buildUserCard(Map<String, dynamic> u) {
-    final username = _str(u, 'username', _str(u, 'userName', '-'));
+    final username = _username(u);
     final endTime = _str(u, 'endTime', _str(u, 'end_time', '-'));
     final status = _str(u, 'status', '');
     final userId = _str(u, 'userId', _str(u, 'id', ''));
+    final id = _uid(u);
 
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -442,6 +755,19 @@ class _VipUserPageState extends State<VipUserPage> {
         children: [
           Row(
             children: [
+              if (id != null)
+                Checkbox(
+                  value: _selected.contains(id),
+                  onChanged: (v) {
+                    setState(() {
+                      if (v == true) {
+                        _selected.add(id);
+                      } else {
+                        _selected.remove(id);
+                      }
+                    });
+                  },
+                ),
               Expanded(
                 child: Text(
                   username,
@@ -470,17 +796,83 @@ class _VipUserPageState extends State<VipUserPage> {
           if (userId.isNotEmpty) _kv('用户标识', userId),
           _kv('到期时间', endTime),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
             children: [
-              _btn('加时/减时', AppColors.primary, () => _addTimeFor(u)),
-              const SizedBox(width: 8),
+              _btn('编辑', AppColors.info, () => _editUser(u)),
+              _btn('私有数据', AppColors.purple, () => _showPrivateData(u)),
+              _btn('加时/减时', AppColors.primary, () {
+                final uid = _uid(u);
+                if (uid != null) _submitAddTime([uid]);
+              }),
               _btn('下线', AppColors.warning, () => _logout(u)),
-              const SizedBox(width: 8),
               _btn('解绑', AppColors.danger, () => _unbind(u)),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFloatingBatchBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.86),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withOpacity(0.8)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Text('已选 ${_selected.length}',
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textMain,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _floatBtn('设置时间', _batchAddTime),
+                  _floatBtn('启用', () => _batchDisable(0)),
+                  _floatBtn('禁用', () => _batchDisable(1)),
+                  _floatBtn('解绑', _batchUnbind),
+                  _floatBtn('删除', _batchDelete, danger: true),
+                  _floatBtn('取消', () => setState(_selected.clear)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _floatBtn(String text, VoidCallback onTap, {bool danger = false}) {
+    final color = danger ? AppColors.danger : AppColors.primary;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(left: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.10),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 12, color: color, fontWeight: FontWeight.w600)),
       ),
     );
   }

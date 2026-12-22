@@ -118,6 +118,13 @@ class _CardConfigPageState extends State<CardConfigPage> {
     );
   }
 
+  void _goToCardListTab(AppModel app, int tab) {
+    Navigator.of(context).pushNamed(
+      '/cardList',
+      arguments: {'app': app.raw, 'tab': tab},
+    );
+  }
+
   /// 跳转卡密导入（手动导入自定义卡密）
   void _goToCardImport(AppModel app) {
     Navigator.of(context).pushNamed(
@@ -378,45 +385,59 @@ class _CardConfigPageState extends State<CardConfigPage> {
           // 下半部分：功能按钮
           Padding(
             padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                _buildActionBtn('卡密列表', () => _goToCardList(app)),
-                const SizedBox(width: 8),
-                _buildActionBtn('导出卡密', () => _exportCard(app)),
-                const SizedBox(width: 8),
-                _buildActionBtn('一键下线', () => _offlineCard(app)),
-              ],
-            ),
-          ),
-          // 导入卡密（手动导入）独立按钮，与网页端「密钥导入」对应
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-            child: GestureDetector(
-              onTap: () => _goToCardImport(app),
-              child: Container(
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: AppColors.primaryGradient,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withOpacity(0.25),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: const Text(
-                  '导入卡密',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+            child: app.type == 1
+                ? Row(
+                    children: [
+                      _buildActionBtn(
+                          '注册码', () => _goToCardListTab(app, 0)),
+                      const SizedBox(width: 8),
+                      _buildActionBtn(
+                          '充值码', () => _goToCardListTab(app, 1)),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      Row(
+                        children: [
+                          _buildActionBtn(
+                              '卡密列表', () => _goToCardList(app)),
+                          const SizedBox(width: 8),
+                          _buildActionBtn(
+                              '导出卡密', () => _exportCard(app)),
+                          const SizedBox(width: 8),
+                          _buildActionBtn(
+                              '一键下线', () => _offlineCard(app)),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      GestureDetector(
+                        onTap: () => _goToCardImport(app),
+                        child: Container(
+                          height: 38,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            gradient: AppColors.primaryGradient,
+                            borderRadius: BorderRadius.circular(8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primary.withOpacity(0.25),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: const Text(
+                            '导入卡密',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ),
           ),
         ],
       ),

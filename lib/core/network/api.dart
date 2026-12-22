@@ -873,6 +873,12 @@ class Api {
           url: '/user/logout/${data['appId']}/${data['userId']}',
           method: 'DELETE');
 
+  /// 全部会员下线（GET /user/logout?appId=…）
+  static Future<Map<String, dynamic>> vipUserLogoutAll(int appId) =>
+      _client.request(url: '/user/logout', method: 'GET', data: {
+        'appId': appId,
+      });
+
   /// 会员用户解绑（POST /user/unbind）
   static Future<Map<String, dynamic>> vipUserUnbind(
           Map<String, dynamic> data) =>
@@ -881,6 +887,41 @@ class Api {
   /// 新增会员用户（POST /user）
   static Future<Map<String, dynamic>> addVipUser(Map<String, dynamic> data) =>
       _client.request(url: '/user', method: 'POST', data: data);
+
+  /// 会员用户详情（GET /user/{userId}）
+  static Future<Map<String, dynamic>> getVipUserDetail(int userId) =>
+      _client.request(url: '/user/$userId', method: 'GET');
+
+  /// 编辑会员用户（PUT /user/update）
+  static Future<Map<String, dynamic>> updateVipUser(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/user/update', method: 'PUT', data: data);
+
+  /// 批量启用/禁用会员（PUT /user）
+  static Future<Map<String, dynamic>> vipUserDisable(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/user', method: 'PUT', data: data);
+
+  /// 批量删除会员（DELETE /user?appId=&ids=）
+  static Future<Map<String, dynamic>> deleteVipUsers(
+          int appId, List<int> ids) =>
+      _client.request(
+        url: '/user?appId=$appId&ids=${ids.join(',')}',
+        method: 'DELETE',
+      );
+
+  /// 会员私有数据配置（GET /user/info/{userId}）
+  static Future<Map<String, dynamic>> getVipUserPrivate(int userId) =>
+      _client.request(url: '/user/info/$userId', method: 'GET');
+
+  /// 保存会员私有数据配置（POST /user/info/save）
+  static Future<Map<String, dynamic>> saveVipUserPrivate(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/user/info/save', method: 'POST', data: data);
+
+  /// 删除会员私有数据配置（DELETE /user/info/{userId}/config）
+  static Future<Map<String, dynamic>> deleteVipUserPrivate(int userId) =>
+      _client.request(url: '/user/info/$userId/config', method: 'DELETE');
 
   /// 校验会员用户名是否可用（GET /user/check/...）
 

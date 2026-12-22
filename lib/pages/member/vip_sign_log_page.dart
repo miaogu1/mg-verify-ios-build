@@ -6,7 +6,10 @@ import '../../widgets/glass.dart';
 
 /// 会员应用-签到日志（独立页面，不再放进等级页的多个 Tab）
 class VipSignLogPage extends StatefulWidget {
-  const VipSignLogPage({super.key});
+  const VipSignLogPage({super.key, this.embedded = false, this.appId});
+
+  final bool embedded;
+  final String? appId;
 
   @override
   State<VipSignLogPage> createState() => _VipSignLogPageState();
@@ -25,7 +28,7 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
     _initialized = true;
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    _appId = (args?['appId'] ?? '').toString();
+    _appId = (widget.appId ?? args?['appId'] ?? '').toString();
     _load();
   }
 
@@ -78,34 +81,36 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
 
   @override
   Widget build(BuildContext context) {
+    final body = Stack(
+      children: [
+        const GlassBackground(),
+        RefreshIndicator(
+          onRefresh: _load,
+          child: _loading && _list.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : _list.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: const [
+                        SizedBox(height: 180),
+                        Center(
+                          child: Text('暂无签到记录',
+                              style: TextStyle(color: AppColors.textLight)),
+                        ),
+                      ],
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: _list.map(_card).toList(),
+                    ),
+        ),
+      ],
+    );
+    if (widget.embedded) return body;
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       appBar: AppBar(title: const Text('会员签到日志')),
-      body: Stack(
-        children: [
-          const GlassBackground(),
-          RefreshIndicator(
-            onRefresh: _load,
-            child: _loading && _list.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : _list.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: const [
-                          SizedBox(height: 180),
-                          Center(
-                            child: Text('暂无签到记录',
-                                style: TextStyle(color: AppColors.textLight)),
-                          ),
-                        ],
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: _list.map(_card).toList(),
-                      ),
-          ),
-        ],
-      ),
+      body: body,
     );
   }
 

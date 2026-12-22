@@ -331,14 +331,13 @@ class _MemberCodeListState extends State<_MemberCodeList> {
     try {
       final body = {
         'appId': int.parse(widget.appId),
-        'keyType': result['keyType'],
-        'keyUnit': result['keyUnit'],
         'keyComposition': result['keyComposition'],
         'keyLength': result['keyLength'],
         'keyCount': result['keyCount'],
         'keyPrefix': result['keyPrefix'] ?? '',
-        'keyMark': result['keyMark'] ?? '',
         'keySuffix': result['keySuffix'] ?? '',
+        if (!_isRegister) 'keyType': result['keyType'],
+        if (!_isRegister) 'keyUnit': 1,
       };
       final response = _isRegister
           ? await Api.agentRegisterCreate(body)
@@ -401,10 +400,21 @@ class _MemberCodeListState extends State<_MemberCodeList> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return Stack(
       children: [
-        _buildHeader(),
-        Expanded(child: _buildList()),
+        Column(
+          children: [
+            _buildHeader(),
+            Expanded(child: _buildList()),
+          ],
+        ),
+        if (_selected.isNotEmpty)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            child: _buildBatchBar(),
+          ),
       ],
     );
   }
@@ -628,7 +638,7 @@ class _MemberCodeListState extends State<_MemberCodeList> {
   Widget _buildBatchBar() {
     if (_selected.isEmpty) return const SizedBox.shrink();
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.primary.withOpacity(0.08),
@@ -689,7 +699,6 @@ class _MemberCodeListState extends State<_MemberCodeList> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          _buildBatchBar(),
           if (_loading && _list.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -887,15 +896,8 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
                           child: Text(o['label'] as String),
                         ))
                     .toList(),
-                onChanged: (v) => setState(() => _keyType = v ?? 0),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _keyUnitCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: '面额(时长单位)', isDense: true),
-              ),
+              onChanged: (v) => setState(() => _keyType = v ?? 0),
+            ),
               const SizedBox(height: 10),
             ],
             DropdownButtonFormField<int>(
@@ -931,12 +933,6 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
               controller: _keyPrefixCtrl,
               decoration:
                   const InputDecoration(labelText: '前缀(可选)', isDense: true),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _keyMarkCtrl,
-              decoration:
-                  const InputDecoration(labelText: '标记(可选)', isDense: true),
             ),
             const SizedBox(height: 10),
             TextField(

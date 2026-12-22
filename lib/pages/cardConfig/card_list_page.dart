@@ -8,6 +8,8 @@ import '../../core/network/api_client.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/card_time_sheet.dart';
 import '../../widgets/glass.dart';
+import '../member/vip_sign_log_page.dart';
+import '../member/vip_user_page.dart';
 import '../single/single_card_detail_page.dart';
 
 /// 卡密列表页（对应 uni-app 的 cardList.vue）
@@ -22,7 +24,8 @@ class _CardListPageState extends State<CardListPage> {
   String _appId = '';
   String _appName = '未知应用';
   int _appType = 0; // 0: 单码应用, 1: 会员应用
-  int _memberCardType = 0; // 会员应用: 0=注册码, 1=充值码
+  int _memberTab = 0; // 0=注册码, 1=充值码, 2=用户列表, 3=签到日志
+  int get _memberCardType => _memberTab == 1 ? 1 : 0;
 
   List<Map<String, dynamic>> _cardList = [];
   bool _loading = false;
@@ -70,6 +73,10 @@ class _CardListPageState extends State<CardListPage> {
     _appName = (app['appName'] ?? app['name'] ?? '未知应用').toString();
     _appType = int.tryParse((app['type'] ?? app['appType'] ?? 0).toString()) ??
         0;
+    if (_appType == 1) {
+      final tab = int.tryParse('${args?['tab'] ?? 0}') ?? 0;
+      _memberTab = tab.clamp(0, 3);
+    }
     _loadCardList();
     _loadAgentAccountMap();
   }
@@ -214,6 +221,7 @@ class _CardListPageState extends State<CardListPage> {
   /// 加载卡密列表
   Future<void> _loadCardList() async {
     if (!mounted) return;
+    if (_appType == 1 && _memberTab >= 2) return;
     final request = ++_listRequest;
     setState(() => _loading = true);
     try {
@@ -1037,15 +1045,24 @@ class _CardListPageState extends State<CardListPage> {
           const GlassBackground(),
           Column(
             children: [
-              _buildSearchBar(),
               if (_appType == 1) _buildMemberTypeBar(),
-              _buildTopActionBar(),
-              if (_cardList.isNotEmpty) _buildSelectToolbar(),
-              Expanded(child: _buildCardList()),
+              if (_appType == 1 && _memberTab >= 2)
+                Expanded(
+                  child: _memberTab == 2
+                      ? VipUserPage(embedded: true, appId: _appId)
+                      : VipSignLogPage(embedded: true, appId: _appId),
+                )
+              else ...[
+                _buildSearchBar(),
+                _buildTopActionBar(),
+                if (_cardList.isNotEmpty) _buildSelectToolbar(),
+                Expanded(child: _buildCardList()),
+              ],
             ],
           ),
           // 悬浮批量操作条：选中卡密后悬浮底部, 拉到列表任意位置都能直接操作
-          if (_selectedCardIds.isNotEmpty)
+          if (_selectedCardIds.isNotEmpty &&
+              !(_appType == 1 && _memberTab >= 2))
             Positioned(
               left: 16,
               right: 16,
@@ -1104,12 +1121,6 @@ class _CardListPageState extends State<CardListPage> {
                       fontWeight: FontWeight.bold)),
             ],
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _buildTopActionBtn('批量操作', () => _batchAction()),
-            ],
-          ),
         ],
       ),
     );
@@ -1145,16 +1156,16 @@ class _CardListPageState extends State<CardListPage> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         radius: 12,
         shadow: false,
-        child: Column(
-          children: [
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<int>(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<int>(
                 segments: const [
                   ButtonSegment(value: 0, label: Text('注册码')),
                   ButtonSegment(value: 1, label: Text('充值码')),
+                  ButtonSegment(value: 2, label: Text('用户列表')),
+                  ButtonSegment(value: 3, label: Text('签到日志')),
                 ],
-                selected: {_memberCardType},
+                selected: {_memberTab},
                 showSelectedIcon: false,
                 style: SegmentedButton.styleFrom(
                   backgroundColor: Colors.transparent,
@@ -1167,9 +1178,9 @@ class _CardListPageState extends State<CardListPage> {
                 ),
                 onSelectionChanged: (s) {
                   final value = s.first;
-                  if (value == _memberCardType) return;
+                  if (value == _memberTab) return;
                   setState(() {
-                    _memberCardType = value;
+                    _memberTab = value;
                     _searchField = 'card';
                     _searchCtrl.clear();
                     _searchKeyword = '';
@@ -1179,55 +1190,11 @@ class _CardListPageState extends State<CardListPage> {
                     _totalPages = 0;
                     _selectedCardIds.clear();
                   });
-                  _loadCardList();
+                  if (value < 2) _loadCardList();
                 },
               ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton.icon(
-                  onPressed: _openVipUsers,
-                  icon: const Icon(Icons.people_outline, size: 18),
-                  label: const Text('用户列表', style: TextStyle(fontSize: 12)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _openVipSignLog,
-                  icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                  label: const Text('签到日志', style: TextStyle(fontSize: 12)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ],
-            ),
-          ],
         ),
       ),
-    );
-  }
-
-  void _openVipUsers() {
-    Navigator.of(context).pushNamed(
-      '/vipUser',
-      arguments: {
-        'appId': _appId,
-        'app': {'id': _appId, 'name': _appName, 'type': _appType},
-      },
-    );
-  }
-
-  void _openVipSignLog() {
-    Navigator.of(context).pushNamed(
-      '/vipSignLog',
-      arguments: {'appId': _appId},
     );
   }
 

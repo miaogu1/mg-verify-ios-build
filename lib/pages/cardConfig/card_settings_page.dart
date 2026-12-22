@@ -44,6 +44,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
       _appType == 1 ? const ['充值卡', '注册卡'] : const ['时长卡', '次数卡'];
   bool get _isMember => _appType == 1;
   bool get _isMemberRegister => _isMember && _cardCategory == 1;
+  bool get _isMemberRecharge => _isMember && _cardCategory == 0;
   bool get _isSingleCount => !_isMember && _cardCategory == 1;
   static const _codeLengths = ['16位', '32位'];
   static const _codeTypes = [
@@ -98,7 +99,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
       return;
     }
     final keyUnit = _keyUnitCtrl.text.trim();
-    if (!_isMemberRegister && keyUnit.isEmpty) {
+    if (!_isMember && keyUnit.isEmpty) {
       showToast(_isSingleCount ? '请输入单码可使用次数' : '请输入卡密单位');
       return;
     }
@@ -113,9 +114,16 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
       'keyPrefixStatus': _keyPrefixStatus,
       'keySuffix': _keySuffixCtrl.text.trim(),
     };
-    if (!_isMemberRegister) {
+    if (_isMemberRegister) {
+      // 注册码接口只保存编码规则/长度/数量/前缀后缀/备注，无卡密类型与绑定设备字段
+    } else if (_isMemberRecharge) {
+      // 会员充值码后端只存 keyType，不保存备注和单位倍率
+      formData['keyUnit'] = '1';
+      formData['keyType'] = _keyType;
+      formData['keyMark'] = '';
+    } else {
       formData['keyUnit'] = keyUnit;
-      // 单码次数卡 keyType=9；会员充值卡只用时长档位 0..8
+      // 单码次数卡 keyType=9；单码时长卡 0..8
       formData['keyType'] = _isSingleCount ? 9 : _keyType;
     }
 
@@ -318,52 +326,65 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
               ),
             ),
           ),
-          // 会员注册卡没有时长/面额选择；充值卡和单码卡才显示
+          // 会员注册卡没有时长/面额选择；会员充值卡只选时长；单码卡保留单位+时长/次数
           if (!_isMemberRegister) ...[
             const SizedBox(height: 16),
-            _buildFormRow(
-              label: _isSingleCount ? '单码可使用次数' : '卡密单位',
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: TextField(
-                      controller: _keyUnitCtrl,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.right,
-                      decoration: _inputDecoration(_isSingleCount
-                          ? '请输入可使用次数'
-                          : '请输入卡密单位'),
-                    ),
+            if (_isMemberRecharge)
+              _buildFormRow(
+                label: '时长档位',
+                child: _buildPicker(
+                  value: _codeTypes[_keyType],
+                  onTap: () => _showPickerDialog(
+                    '时长档位',
+                    _codeTypes,
+                    (index) => setState(() => _keyType = index),
                   ),
-                  const SizedBox(width: 8),
-                  if (_isSingleCount)
-                    const Expanded(
-                      flex: 2,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '次数卡',
-                          style: TextStyle(
-                              fontSize: 14, color: AppColors.textSub),
-                        ),
-                      ),
-                    )
-                  else
+                ),
+              )
+            else
+              _buildFormRow(
+                label: _isSingleCount ? '单码可使用次数' : '卡密单位',
+                child: Row(
+                  children: [
                     Expanded(
-                      flex: 2,
-                      child: _buildPicker(
-                        value: _codeTypes[_keyType],
-                        onTap: () => _showPickerDialog(
-                          '时长档位',
-                          _codeTypes,
-                          (index) => setState(() => _keyType = index),
-                        ),
+                      flex: 3,
+                      child: TextField(
+                        controller: _keyUnitCtrl,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.right,
+                        decoration: _inputDecoration(_isSingleCount
+                            ? '请输入可使用次数'
+                            : '请输入卡密单位'),
                       ),
                     ),
-                ],
+                    const SizedBox(width: 8),
+                    if (_isSingleCount)
+                      const Expanded(
+                        flex: 2,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '次数卡',
+                            style: TextStyle(
+                                fontSize: 14, color: AppColors.textSub),
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        flex: 2,
+                        child: _buildPicker(
+                          value: _codeTypes[_keyType],
+                          onTap: () => _showPickerDialog(
+                            '时长档位',
+                            _codeTypes,
+                            (index) => setState(() => _keyType = index),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
           ],
           const SizedBox(height: 16),
           _buildFormRow(
@@ -375,16 +396,18 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
               decoration: _inputDecoration('请输入生成数量'),
             ),
           ),
-          const SizedBox(height: 16),
-          _buildFormRow(
-            label: '卡密备注',
-            child: TextField(
-              controller: _keyMarkCtrl,
-              maxLength: 32,
-              textAlign: TextAlign.right,
-              decoration: _inputDecoration('请输入备注'),
+          if (!_isMemberRecharge) ...[
+            const SizedBox(height: 16),
+            _buildFormRow(
+              label: '卡密备注',
+              child: TextField(
+                controller: _keyMarkCtrl,
+                maxLength: 32,
+                textAlign: TextAlign.right,
+                decoration: _inputDecoration('请输入备注'),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 24),
           GestureDetector(
             onTap: _generating ? null : _handleSubmit,
