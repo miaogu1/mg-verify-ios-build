@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -31,6 +33,7 @@ class _WheelDateTimeSheetState extends State<_WheelDateTimeSheet> {
   late FixedExtentScrollController _dateCtrl;
   late FixedExtentScrollController _hourCtrl;
   late FixedExtentScrollController _minuteCtrl;
+  bool _showCalendar = false;
 
   int get _dayCount => _maxDate.difference(_minDate).inDays + 1;
 
@@ -65,35 +68,89 @@ class _WheelDateTimeSheetState extends State<_WheelDateTimeSheet> {
 
   String _two(int n) => n.toString().padLeft(2, '0');
 
+  void _toggleCalendar() {
+    setState(() {
+      _showCalendar = !_showCalendar;
+    });
+    if (!_showCalendar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_dateCtrl.hasClients) {
+          _dateCtrl.jumpToItem(_dateIndex);
+        }
+        if (_hourCtrl.hasClients) {
+          _hourCtrl.jumpToItem(_selected.hour);
+        }
+        if (_minuteCtrl.hasClients) {
+          _minuteCtrl.jumpToItem(_selected.minute);
+        }
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.of(context).padding.bottom;
-    return Container(
-      height: 370 + bottom,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      child: Column(
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        child: Container(
+          height: (_showCalendar ? 430 : 370) + bottom,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xD9FFFFFF), Color(0xB8F4F8FF)],
+            ),
+            border: Border(
+              top: BorderSide(color: Colors.white.withOpacity(0.95), width: 1.2),
+            ),
+          ),
+          child: Column(
         children: [
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                _headerText,
-                style: const TextStyle(
-                    fontSize: 18,
-                    color: Color(0xFF1F2937),
-                    fontWeight: FontWeight.w500),
+          InkWell(
+            onTap: _toggleCalendar,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _headerText,
+                    style: const TextStyle(
+                        fontSize: 18,
+                        color: Color(0xFF1F2937),
+                        fontWeight: FontWeight.w500),
+                  ),
+                  Icon(
+                      _showCalendar
+                          ? Icons.arrow_drop_up
+                          : Icons.arrow_drop_down,
+                      color: const Color(0xFF1F2937),
+                      size: 22),
+                ],
               ),
-              const Icon(Icons.arrow_drop_down,
-                  color: Color(0xFF1F2937), size: 22),
-            ],
+            ),
           ),
           const SizedBox(height: 4),
           Expanded(
-            child: Row(
+            child: _showCalendar
+                ? CalendarDatePicker(
+                    initialDate: _selected,
+                    firstDate: _minDate,
+                    lastDate: _maxDate,
+                    onDateChanged: (date) {
+                      setState(() {
+                        _selected = DateTime(date.year, date.month, date.day,
+                            _selected.hour, _selected.minute, 0);
+                      });
+                    },
+                  )
+                : Row(
               children: [
                 Expanded(
                   flex: 2,
@@ -187,6 +244,8 @@ class _WheelDateTimeSheetState extends State<_WheelDateTimeSheet> {
             ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

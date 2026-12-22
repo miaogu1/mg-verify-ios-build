@@ -202,6 +202,8 @@ class _DataScreenPageState extends State<DataScreenPage> {
               const SizedBox(height: 12),
               _inventoryPanel(),
               const SizedBox(height: 12),
+              _regionMapPanel(),
+              const SizedBox(height: 12),
               _requestTrendPanel(),
               const SizedBox(height: 12),
               _regionPanel(),
@@ -569,6 +571,96 @@ class _DataScreenPageState extends State<DataScreenPage> {
         ],
       ),
       subtitle: '$_rangeLabel · 次',
+    );
+  }
+
+  Widget _regionMapPanel() {
+    final regions = _regions();
+    final maxValue = regions.fold<num>(
+        0, (p, e) => (num.tryParse('${e['value'] ?? 0}') ?? 0) > p
+            ? (num.tryParse('${e['value'] ?? 0}') ?? 0)
+            : p);
+    return _panel(
+      '卡密请求地域分布',
+      Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A192C),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF17324F)),
+            ),
+            child: regions.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 26),
+                    child: Center(
+                      child: Text('暂无可定位请求，收到请求后点亮对应地区',
+                          style: TextStyle(
+                              color: Colors.white38, fontSize: 12)),
+                    ),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final r in regions.take(12))
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4DA3FF).withOpacity(
+                                0.10 +
+                                    (maxValue <= 0
+                                            ? 0
+                                            : (num.tryParse('${r['value'] ?? 0}') ??
+                                                    0) /
+                                                maxValue *
+                                                0.35)
+                                        .clamp(0.0, 0.45)),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                                color: const Color(0xFF4DA3FF)
+                                    .withOpacity(0.25)),
+                          ),
+                          child: Text(
+                            '${r['name'] ?? '-'} ${_num(r['value'])}',
+                            style: const TextStyle(
+                                color: Color(0xFFB9DCFF), fontSize: 11),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _miniSummary('独立 IP', _num(_requests['uniqueIPs'])),
+              _miniSummary('境外', _num(_requests['overseas'])),
+              _miniSummary('未知', _num(_requests['unknown'])),
+            ],
+          ),
+        ],
+      ),
+      subtitle: '$_rangeLabel · 按请求 IP 归属地聚合',
+    );
+  }
+
+  Widget _miniSummary(String label, String value) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(label,
+              style: const TextStyle(color: Colors.white38, fontSize: 10)),
+          const SizedBox(height: 2),
+          Text(value,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold)),
+        ],
+      ),
     );
   }
 
