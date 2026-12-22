@@ -21,6 +21,8 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
   bool _loading = false;
   bool _initialized = false;
   int _total = 0;
+  int _current = 1;
+  static const int _pagesSize = 20;
 
   @override
   void didChangeDependencies() {
@@ -64,8 +66,8 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
     try {
       final res = await Api.getVipUserSigns({
         'appId': _appId,
-        'current': 1,
-        'pagesSize': 50,
+        'current': _current,
+        'pagesSize': _pagesSize,
       });
       if (!mounted) return;
       final list = _extractList(res);
@@ -128,6 +130,7 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
                                     color: AppColors.textLight)),
                           ),
                         ..._list.map(_card),
+                        if (_total > 0) _buildPagination(),
                       ],
                     ),
         ),
@@ -138,6 +141,47 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
       backgroundColor: AppColors.pageBg,
       appBar: AppBar(title: const Text('会员签到日志')),
       body: body,
+    );
+  }
+
+  int get _totalPages =>
+      _total <= 0 ? 1 : ((_total + _pagesSize - 1) ~/ _pagesSize);
+
+  void _goPage(int page) {
+    if (page < 1 || page > _totalPages || page == _current) return;
+    setState(() => _current = page);
+    _load();
+  }
+
+  Widget _buildPagination() {
+    final pages = _totalPages;
+    return GlassCard(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      radius: 14,
+      shadow: false,
+      child: Column(
+        children: [
+          Text('第 $_current/$pages 页 · 共 $_total 条',
+              style: const TextStyle(fontSize: 12, color: AppColors.textSub)),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _current > 1 ? () => _goPage(_current - 1) : null,
+                child: const Text('上一页'),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed:
+                    _current < pages ? () => _goPage(_current + 1) : null,
+                child: const Text('下一页'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

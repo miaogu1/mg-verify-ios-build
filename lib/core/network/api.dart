@@ -926,6 +926,25 @@ class Api {
   static Future<Map<String, dynamic>> getVipUserPrivate(int userId) =>
       _client.request(url: '/user/info/$userId', method: 'GET');
 
+  /// 会员详情 + 用户配置（GET /user/info/{userId}）
+  static Future<Map<String, dynamic>> getVipUserInfo(int userId) =>
+      _client.request(url: '/user/info/$userId', method: 'GET');
+
+  /// 修改会员机器码（PUT /user/update-mac）
+  static Future<Map<String, dynamic>> updateVipUserMac(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/user/update-mac', method: 'PUT', data: data);
+
+  /// 修改会员绑定 IP（PUT /user/update-ip）
+  static Future<Map<String, dynamic>> updateVipUserIp(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/user/update-ip', method: 'PUT', data: data);
+
+  /// 修改会员到期时间（PUT /user/update-end-time）
+  static Future<Map<String, dynamic>> updateVipUserEndTime(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/user/update-end-time', method: 'PUT', data: data);
+
   /// 保存会员私有数据配置（POST /user/info/save）
   static Future<Map<String, dynamic>> saveVipUserPrivate(
           Map<String, dynamic> data) =>
