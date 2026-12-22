@@ -991,12 +991,18 @@ class Api {
           Map<String, dynamic> data) =>
       _client.request(url: '/user/signs', method: 'GET', data: data);
 
-  /// 删除会员签到记录（DELETE /user/signs/{appId}?ids=...；不传 ids 清空全部）
+  /// 按勾选删除会员签到记录（DELETE /user/signs，body: {appId, ids}）
+  /// 注意：只有后端提供该路由时才会真正删除勾选记录，避免误清空全部。
   static Future<Map<String, dynamic>> deleteVipUserSigns(
       String appId, {List<int>? ids}) {
-    final query = ids == null || ids.isEmpty ? '' : '?ids=${ids.join(',')}';
     return _client.request(
-        url: '/user/signs/$appId$query', method: 'DELETE');
+      url: '/user/signs',
+      method: 'DELETE',
+      data: {
+        'appId': int.tryParse(appId) ?? appId,
+        if (ids != null) 'ids': ids,
+      },
+    );
   }
 
   /// 会员签到详情（GET /user/signs/{id}）
