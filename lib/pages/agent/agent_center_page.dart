@@ -211,12 +211,11 @@ class _AppSelectorState extends State<_AppSelector> {
           _apps = list;
           _applyFilter();
           // 应用类型“全部”默认选中“全部应用”
-          if (_chosen == null && widget.appType == '2') {
+          if (_chosen == null) {
             _chosen = kAllAppsId;
           }
           // 当前选中项在切换后不存在时，自动回退到可选项第一条
           if (_chosen == null ||
-              (_chosen == kAllAppsId && widget.appType != '2') ||
               (_chosen != kAllAppsId &&
                   !_filtered.any(
                       (e) => (e['id'] ?? '').toString() == _chosen))) {
@@ -309,11 +308,10 @@ class _AppSelectorState extends State<_AppSelector> {
             isDense: true,
           ),
           items: [
-            if (widget.appType == '2')
-              const DropdownMenuItem(
-                value: kAllAppsId,
-                child: Text('全部应用'),
-              ),
+            const DropdownMenuItem(
+              value: kAllAppsId,
+              child: Text('全部应用'),
+            ),
             ..._filtered.map((e) => DropdownMenuItem(
                   value: (e['id'] ?? '').toString(),
                   child: Text(
@@ -1332,7 +1330,8 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
     'moneyHalfYear',
     'moneyYear',
     'moneyAlways',
-    'moneyCount'
+    'moneyCount',
+    'register'
   ];
   static const _labels = [
     '小时卡',
@@ -1344,7 +1343,8 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
     '半年卡',
     '年卡',
     '永久卡',
-    '次数卡'
+    '次数卡',
+    '注册码'
   ];
 
   @override

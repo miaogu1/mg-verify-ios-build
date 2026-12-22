@@ -9,6 +9,7 @@ import '../../widgets/wheel_datetime_picker.dart';
 import 'vip_level_page.dart';
 import 'vip_sign_log_page.dart';
 import 'vip_user_detail_page.dart';
+import 'vip_user_edit_page.dart';
 
 /// 会员用户管理（对应 uni-app 的 vipUser.vue）
 class VipUserPage extends StatefulWidget {
@@ -498,104 +499,16 @@ class _VipUserPageState extends State<VipUserPage> {
   Future<void> _editUser(Map<String, dynamic> user) async {
     final id = _uid(user);
     if (id == null) return;
-    Map<String, dynamic> data = Map<String, dynamic>.from(user);
-    try {
-      final res = await Api.getVipUserDetail(id);
-      if (res['data'] is Map) data = Map<String, dynamic>.from(res['data'] as Map);
-    } catch (_) {
-      // 使用列表行数据兜底
-    }
-    if (!mounted) return;
-    final nicknameCtrl = TextEditingController(text: _str(data, 'nickname'));
-    final usernameCtrl = TextEditingController(text: _username(data));
-    final passwordCtrl = TextEditingController();
-    final growthCtrl = TextEditingController(text: _str(data, 'growth', '0'));
-    final fromTimeCtrl = TextEditingController(text: _str(data, 'fromTime'));
-    final endTimeCtrl = TextEditingController(text: _str(data, 'endTime'));
-    var isDisable = _str(data, 'isDisable', '0') == '1';
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('编辑会员'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                controller: nicknameCtrl,
-                decoration: const InputDecoration(labelText: '昵称'),
-              ),
-              TextField(
-                controller: usernameCtrl,
-                readOnly: true,
-                decoration: const InputDecoration(labelText: '登录账号'),
-              ),
-              TextField(
-                controller: passwordCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                    labelText: '重置密码（留空不变）'),
-              ),
-              TextField(
-                controller: growthCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '账户成长值'),
-              ),
-              TextField(
-                controller: fromTimeCtrl,
-                readOnly: true,
-                decoration: const InputDecoration(
-                    labelText: '开始时间（不可修改）',
-                    suffixIcon: Icon(Icons.lock_outline, size: 18)),
-              ),
-              TextField(
-                controller: endTimeCtrl,
-                readOnly: true,
-                onTap: () => _pickInto(endTimeCtrl),
-                decoration: const InputDecoration(
-                    labelText: '到期时间',
-                    hintText: '点击选择日期时间',
-                    suffixIcon: Icon(Icons.calendar_today, size: 18)),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('禁用账号'),
-                value: isDisable,
-                onChanged: (v) => setDialogState(() => isDisable = v),
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('保存'),
-            ),
-          ],
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => VipUserEditPage(
+          appId: _appId,
+          userId: id,
+          initial: user,
         ),
       ),
     );
-    if (saved != true || !mounted) return;
-    try {
-      final res = await Api.updateVipUser({
-        'appId': _appId,
-        'id': id,
-        'nickname': nicknameCtrl.text.trim(),
-        'password': passwordCtrl.text,
-        'growth': int.tryParse(growthCtrl.text.trim()) ?? 0,
-        'isDisable': isDisable ? 1 : 0,
-        'fromTime': fromTimeCtrl.text.trim(),
-        'endTime': endTimeCtrl.text.trim(),
-      });
-      if (res['code'] == 1) {
-        showToast(res['msg']?.toString() ?? '保存成功', success: true);
-        _load();
-      }
-    } catch (_) {
-      // 已提示
-    }
+    if (mounted && changed == true) _load();
   }
 
   Future<void> _showPrivateData(Map<String, dynamic> user) async {
