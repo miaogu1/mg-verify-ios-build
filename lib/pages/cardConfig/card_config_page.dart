@@ -393,6 +393,9 @@ class _CardConfigPageState extends State<CardConfigPage> {
                       const SizedBox(width: 8),
                       _buildActionBtn(
                           '充值码', () => _goToCardListTab(app, 1)),
+                      const SizedBox(width: 8),
+                      _buildActionBtn(
+                          '用户列表', () => _goToCardListTab(app, 2)),
                     ],
                   )
                 : Column(

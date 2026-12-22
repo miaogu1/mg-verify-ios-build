@@ -8,7 +8,6 @@ import '../../core/network/api_client.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/card_time_sheet.dart';
 import '../../widgets/glass.dart';
-import '../member/vip_sign_log_page.dart';
 import '../member/vip_user_page.dart';
 import '../single/single_card_detail_page.dart';
 
@@ -75,7 +74,7 @@ class _CardListPageState extends State<CardListPage> {
         0;
     if (_appType == 1) {
       final tab = int.tryParse('${args?['tab'] ?? 0}') ?? 0;
-      _memberTab = tab.clamp(0, 3);
+      _memberTab = tab.clamp(0, 2);
     }
     _loadCardList();
     _loadAgentAccountMap();
@@ -1038,23 +1037,24 @@ class _CardListPageState extends State<CardListPage> {
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       appBar: AppBar(
-        title: Text('卡密列表 - $_appName'),
+        title: Text(_appType == 1
+            ? (_memberTab == 2
+                ? '会员管理 - $_appName'
+                : (_memberTab == 1 ? '充值码列表 - $_appName' : '注册码列表 - $_appName'))
+            : '卡密列表 - $_appName'),
       ),
       body: Stack(
         children: [
           const GlassBackground(),
           Column(
             children: [
-              if (_appType == 1) _buildMemberTypeBar(),
               if (_appType == 1 && _memberTab >= 2)
                 Expanded(
-                  child: _memberTab == 2
-                      ? VipUserPage(embedded: true, appId: _appId)
-                      : VipSignLogPage(embedded: true, appId: _appId),
+                  child: VipUserPage(embedded: true, appId: _appId),
                 )
               else ...[
                 _buildSearchBar(),
-                _buildTopActionBar(),
+                if (_appType == 0) _buildTopActionBar(),
                 if (_cardList.isNotEmpty) _buildSelectToolbar(),
                 Expanded(child: _buildCardList()),
               ],

@@ -7,7 +7,10 @@ import '../../widgets/glass.dart';
 
 /// 会员等级 / 成长值规则（对应网站会员应用的「等级与成长」「成长值规则」）
 class VipLevelPage extends StatefulWidget {
-  const VipLevelPage({super.key});
+  const VipLevelPage({super.key, this.embedded = false, this.appId});
+
+  final bool embedded;
+  final String? appId;
 
   @override
   State<VipLevelPage> createState() => _VipLevelPageState();
@@ -46,33 +49,48 @@ class _VipLevelPageState extends State<VipLevelPage>
 
   @override
   Widget build(BuildContext context) {
+    final tabBar = TabBar(
+      controller: _tabController,
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      indicatorColor: AppColors.primary,
+      labelColor: AppColors.primary,
+      unselectedLabelColor: AppColors.textLight,
+      tabs: const [
+        Tab(text: '会员等级'),
+        Tab(text: '成长值规则'),
+      ],
+    );
+    final tabView = TabBarView(
+      controller: _tabController,
+      children: [
+        _LevelTab(appId: widget.appId),
+        _GrowthTab(appId: widget.appId),
+      ],
+    );
+    if (widget.embedded) {
+      return Stack(
+        children: [
+          const GlassBackground(),
+          Column(
+            children: [
+              tabBar,
+              Expanded(child: tabView),
+            ],
+          ),
+        ],
+      );
+    }
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       appBar: AppBar(
         title: const Text('等级与成长'),
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          indicatorColor: AppColors.primary,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: AppColors.textLight,
-          tabs: const [
-            Tab(text: '会员等级'),
-            Tab(text: '成长值规则'),
-          ],
-        ),
+        bottom: tabBar,
       ),
       body: Stack(
         children: [
           const GlassBackground(),
-          TabBarView(
-            controller: _tabController,
-            children: const [
-              _LevelTab(),
-              _GrowthTab(),
-            ],
-          ),
+          tabView,
         ],
       ),
     );
@@ -98,7 +116,9 @@ class _EmptyView extends StatelessWidget {
 // ===================== Tab1 会员等级 =====================
 
 class _LevelTab extends StatefulWidget {
-  const _LevelTab();
+  const _LevelTab({this.appId});
+
+  final String? appId;
 
   @override
   State<_LevelTab> createState() => _LevelTabState();
@@ -118,7 +138,7 @@ class _LevelTabState extends State<_LevelTab> {
   void _initId() {
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    _appId = (args?['appId'] ?? '').toString();
+    _appId = (widget.appId ?? args?['appId'] ?? '').toString();
   }
 
   List<Map<String, dynamic>> _extractList(Map<String, dynamic> res) {
@@ -363,7 +383,9 @@ class _LevelTabState extends State<_LevelTab> {
 // ===================== Tab2 成长值配置 =====================
 
 class _GrowthTab extends StatefulWidget {
-  const _GrowthTab();
+  const _GrowthTab({this.appId});
+
+  final String? appId;
 
   @override
   State<_GrowthTab> createState() => _GrowthTabState();
@@ -393,7 +415,7 @@ class _GrowthTabState extends State<_GrowthTab> {
     super.initState();
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    _appId = (args?['appId'] ?? '').toString();
+    _appId = (widget.appId ?? args?['appId'] ?? '').toString();
     _load();
   }
 

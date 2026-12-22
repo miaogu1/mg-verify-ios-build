@@ -459,15 +459,6 @@ class _AppListPageState extends State<AppListPage> {
                         () => _goToFunction('/cloudFunction', app)),
                   ],
                 ),
-                if (app.type == 1) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _buildActionBtn('等级配置',
-                          () => _goToFunction('/vipLevel', app)),
-                    ],
-                  ),
-                ],
                 const SizedBox(height: 8),
                 // 接口扩展 / 接口文档（接口文档内嵌加载 yzwendan.blyfw.cn 文档站）
                 Row(
