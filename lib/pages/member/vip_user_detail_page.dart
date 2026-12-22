@@ -535,49 +535,13 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                       fontSize: 15,
                                       fontWeight: FontWeight.bold)),
                               const SizedBox(height: 12),
-                              _actionBtn('编辑机器码', Icons.laptop_mac, () {
-                                _editField(
-                                  '编辑机器码',
-                                  _str(_user, 'mac', ''),
-                                  (v) => Api.updateVipUserMac({
-                                    'appId': widget.appId,
-                                    'userId': widget.userId,
-                                    'mac': v,
-                                  }),
-                                );
-                              }),
-                              const SizedBox(height: 10),
-                              _actionBtn('编辑IP', Icons.language, () {
-                                _editField(
-                                  '编辑IP',
-                                  _str(_user, 'ip', ''),
-                                  (v) => Api.updateVipUserIp({
-                                    'appId': widget.appId,
-                                    'userId': widget.userId,
-                                    'ip': v,
-                                  }),
-                                );
-                              }),
-                              const SizedBox(height: 10),
-                              _actionBtn('修改到期时间', Icons.update, () {
-                                _editField(
-                                  '修改到期时间',
-                                  _str(_user, 'endTime', ''),
-                                  (v) => Api.updateVipUserEndTime({
-                                    'appId': widget.appId,
-                                    'userId': widget.userId,
-                                    'endTime': v,
-                                  }),
-                                );
-                              }),
-                              const SizedBox(height: 10),
-                              _actionBtn('编辑用户配置', Icons.settings,
+                              _actionBtn('会员安全配置', Icons.security,
                                   _editConfig),
                               const SizedBox(height: 10),
-                              _actionBtn('恢复默认配置', Icons.restore,
+                              _actionBtn('恢复应用安全配置', Icons.restore,
                                   () async {
                                 final ok = await _confirm(
-                                    '恢复默认配置', '确定删除当前用户的自定义配置吗？');
+                                    '恢复应用安全配置', '确定删除当前用户的自定义配置吗？');
                                 if (ok != true) return;
                                 try {
                                   final res = await Api.deleteVipUserPrivate(
@@ -594,15 +558,58 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                 }
                               }),
                               const SizedBox(height: 10),
-                              _actionBtn('解绑', Icons.link_off, _unbind,
-                                  danger: true),
+                              _actionBtn('修改到期时间', Icons.update, () {
+                                _editField(
+                                  '修改到期时间',
+                                  _str(_user, 'endTime', ''),
+                                  (v) => Api.updateVipUserEndTime({
+                                    'appId': widget.appId,
+                                    'userId': widget.userId,
+                                    'endTime': v,
+                                  }),
+                                );
+                              }),
                               const SizedBox(height: 10),
-                              _actionBtn('下线', Icons.power_settings_new,
-                                  _logout,
-                                  danger: true),
+                              _actionBtn('修改机器码', Icons.laptop_mac, () {
+                                _editField(
+                                  '修改机器码',
+                                  _str(_user, 'mac', ''),
+                                  (v) => Api.updateVipUserMac({
+                                    'appId': widget.appId,
+                                    'userId': widget.userId,
+                                    'mac': v,
+                                  }),
+                                );
+                              }),
                               const SizedBox(height: 10),
-                              _actionBtn('删除', Icons.delete_outline, _delete,
-                                  danger: true),
+                              _actionBtn('修改IP', Icons.language, () {
+                                _editField(
+                                  '修改IP',
+                                  _str(_user, 'ip', ''),
+                                  (v) => Api.updateVipUserIp({
+                                    'appId': widget.appId,
+                                    'userId': widget.userId,
+                                    'ip': v,
+                                  }),
+                                );
+                              }),
+                              const SizedBox(height: 4),
+                              GestureDetector(
+                                onTap: _unbind,
+                                child: Container(
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    gradient: AppColors.dangerGradient,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Text('解绑',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600)),
+                                ),
+                              ),
                             ],
                           ),
                         ),

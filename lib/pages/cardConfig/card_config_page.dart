@@ -23,6 +23,15 @@ class _CardConfigPageState extends State<CardConfigPage> {
   final _searchCtrl = TextEditingController();
   int _typeFilter = 0; // 0 全部, 1 单码应用, 2 会员应用
   List<AppModel> _filteredList = [];
+  int _current = 1;
+  static const int _pagesSize = 10;
+
+  List<AppModel> get _visibleList {
+    final start = (_current - 1) * _pagesSize;
+    if (start >= _filteredList.length) return [];
+    return _filteredList.sublist(
+        start, (_current * _pagesSize).clamp(0, _filteredList.length));
+  }
 
   @override
   void initState() {
@@ -41,6 +50,7 @@ class _CardConfigPageState extends State<CardConfigPage> {
   void _applyFilter() {
     final kw = _searchCtrl.text.trim().toLowerCase();
     setState(() {
+      _current = 1;
       _filteredList = _appList.where((a) {
         final matchType = _typeFilter == 0 ||
             (_typeFilter == 1 && a.type == 0) ||
@@ -214,9 +224,13 @@ class _CardConfigPageState extends State<CardConfigPage> {
                       : ListView.builder(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.all(12),
-                          itemCount: _filteredList.length,
-                          itemBuilder: (context, index) =>
-                              _buildAppCard(_filteredList[index]),
+                          itemCount: _visibleList.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == _visibleList.length) {
+                              return _buildPagination();
+                            }
+                            return _buildAppCard(_visibleList[index]);
+                          },
                         ),
             ),
           ),
@@ -281,6 +295,42 @@ class _CardConfigPageState extends State<CardConfigPage> {
   }
 
   /// 应用卡片
+  Widget _buildPagination() {
+    final total = _filteredList.length;
+    final pages = total <= 0 ? 1 : ((total + _pagesSize - 1) ~/ _pagesSize);
+    return GlassCard(
+      margin: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      radius: 14,
+      shadow: false,
+      child: Column(
+        children: [
+          Text('第 $_current/$pages 页 · 共 $total 条',
+              style: const TextStyle(fontSize: 12, color: AppColors.textSub)),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _current > 1
+                    ? () => setState(() => _current = _current - 1)
+                    : null,
+                child: const Text('上一页'),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed: _current < pages
+                    ? () => setState(() => _current = _current + 1)
+                    : null,
+                child: const Text('下一页'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAppCard(AppModel app) {
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 14),
