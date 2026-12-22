@@ -129,6 +129,23 @@ class _LevelTab extends StatefulWidget {
 class _LevelTabState extends State<_LevelTab> {
   String _appId = '';
   final List<Map<String, dynamic>> _list = [];
+  int _current = 1;
+  static const int _pagesSize = 10;
+
+  int get _totalPages =>
+      _list.isEmpty ? 1 : ((_list.length + _pagesSize - 1) ~/ _pagesSize);
+
+  List<Map<String, dynamic>> get _visibleList {
+    final start = (_current - 1) * _pagesSize;
+    if (start >= _list.length) return [];
+    return _list.sublist(
+        start, (_current * _pagesSize).clamp(0, _list.length));
+  }
+
+  void _goPage(int page) {
+    if (page < 1 || page > _totalPages || page == _current) return;
+    setState(() => _current = page);
+  }
 
   @override
   void initState() {
@@ -183,6 +200,7 @@ class _LevelTabState extends State<_LevelTab> {
         _list
           ..clear()
           ..addAll(_extractList(res));
+        if (_current > _totalPages) _current = _totalPages;
       });
     } catch (_) {
       // 已提示
@@ -336,8 +354,48 @@ class _LevelTabState extends State<_LevelTab> {
           if (_list.isEmpty)
             const _EmptyView(needIdle: true)
           else
-            ..._list.map(_card),
+            ..._visibleList.map(_card),
+          if (_list.isNotEmpty) _buildPagination(),
           const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPagination() {
+    final pages = _totalPages;
+    return GlassCard(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      radius: 14,
+      shadow: false,
+      child: Column(
+        children: [
+          Text('第 $_current/$pages 页 · 共 ${_list.length} 条',
+              style: const TextStyle(fontSize: 12, color: AppColors.textSub)),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _current > 1 ? () => _goPage(1) : null,
+                child: const Text('首页'),
+              ),
+              TextButton(
+                onPressed: _current > 1 ? () => _goPage(_current - 1) : null,
+                child: const Text('上一页'),
+              ),
+              TextButton(
+                onPressed:
+                    _current < pages ? () => _goPage(_current + 1) : null,
+                child: const Text('下一页'),
+              ),
+              TextButton(
+                onPressed: _current < pages ? () => _goPage(pages) : null,
+                child: const Text('尾页'),
+              ),
+            ],
+          ),
         ],
       ),
     );
