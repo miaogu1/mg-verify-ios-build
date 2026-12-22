@@ -146,6 +146,37 @@ class _VipUserPageState extends State<VipUserPage> {
 
   // ===================== 新增用户 =====================
 
+  Future<DateTime?> _pickDateTime(DateTime initial) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return null;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null) return null;
+    return DateTime(
+        date.year, date.month, date.day, time.hour, time.minute, 0);
+  }
+
+  String _formatDateTime(DateTime dt) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}-${two(dt.month)}-${two(dt.day)} '
+        '${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
+  }
+
+  Future<void> _pickInto(TextEditingController ctrl) async {
+    final initial =
+        DateTime.tryParse(ctrl.text.trim()) ?? DateTime.now();
+    final picked = await _pickDateTime(initial);
+    if (picked == null || !mounted) return;
+    ctrl.text = _formatDateTime(picked);
+  }
+
   Future<void> _addUser() async {
     final nicknameCtrl = TextEditingController();
     final usernameCtrl = TextEditingController();
@@ -176,13 +207,21 @@ class _VipUserPageState extends State<VipUserPage> {
               ),
               TextField(
                 controller: fromTimeCtrl,
+                readOnly: true,
+                onTap: () => _pickInto(fromTimeCtrl),
                 decoration: const InputDecoration(
-                    labelText: '开始时间', hintText: 'YYYY-MM-DD HH:mm:ss'),
+                    labelText: '开始时间',
+                    hintText: '点击选择日期时间',
+                    suffixIcon: Icon(Icons.calendar_today, size: 18)),
               ),
               TextField(
                 controller: endTimeCtrl,
+                readOnly: true,
+                onTap: () => _pickInto(endTimeCtrl),
                 decoration: const InputDecoration(
-                    labelText: '到期时间', hintText: 'YYYY-MM-DD HH:mm:ss'),
+                    labelText: '到期时间',
+                    hintText: '点击选择日期时间',
+                    suffixIcon: Icon(Icons.calendar_today, size: 18)),
               ),
               TextField(
                 controller: growthCtrl,
@@ -445,13 +484,21 @@ class _VipUserPageState extends State<VipUserPage> {
               ),
               TextField(
                 controller: fromTimeCtrl,
+                readOnly: true,
+                onTap: () => _pickInto(fromTimeCtrl),
                 decoration: const InputDecoration(
-                    labelText: '开始时间', hintText: 'YYYY-MM-DD HH:mm:ss'),
+                    labelText: '开始时间',
+                    hintText: '点击选择日期时间',
+                    suffixIcon: Icon(Icons.calendar_today, size: 18)),
               ),
               TextField(
                 controller: endTimeCtrl,
+                readOnly: true,
+                onTap: () => _pickInto(endTimeCtrl),
                 decoration: const InputDecoration(
-                    labelText: '到期时间', hintText: 'YYYY-MM-DD HH:mm:ss'),
+                    labelText: '到期时间',
+                    hintText: '点击选择日期时间',
+                    suffixIcon: Icon(Icons.calendar_today, size: 18)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

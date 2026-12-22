@@ -166,6 +166,118 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
     }
   }
 
+  Future<DateTime?> _pickDateTime(DateTime initial) async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return null;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null) return null;
+    return DateTime(
+        date.year, date.month, date.day, time.hour, time.minute, 0);
+  }
+
+  String _formatDateTime(DateTime dt) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}-${two(dt.month)}-${two(dt.day)} '
+        '${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
+  }
+
+  Future<void> _editEndTime() async {
+    final raw = _str(_user, 'endTime', '');
+    final initial =
+        DateTime.tryParse(raw) ?? DateTime.now().add(const Duration(days: 30));
+    final picked = await _pickDateTime(initial);
+    if (picked == null || !mounted) return;
+    try {
+      final res = await Api.updateVipUserEndTime({
+        'appId': widget.appId,
+        'userId': widget.userId,
+        'endTime': _formatDateTime(picked),
+      });
+      if (res['code'] == 1) {
+        _changed = true;
+        showToast(res['msg']?.toString() ?? '保存成功', success: true);
+        await _load();
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _openPrivateData() async {
+    if (_privateLoading) {
+      showToast('私有数据加载中，请稍后');
+      return;
+    }
+    if (_privateFields.isEmpty) {
+      showToast(_privateError ?? '当前应用暂无私有数据字段');
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('私有数据'),
+        content: SizedBox(
+          width: 320,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final f in _privateFields)
+                  Builder(builder: (context) {
+                    final fieldId = (f['fieldId'] ??
+                            f['field_id'] ??
+                            f['id'] ??
+                            '')
+                        .toString();
+                    final label =
+                        (f['field'] ?? f['name'] ?? '字段').toString();
+                    final ctrl = _privateCtrls[fieldId];
+                    if (ctrl == null) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: ctrl,
+                              decoration: InputDecoration(
+                                  labelText: label, isDense: true),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: '保存',
+                            icon: const Icon(Icons.save_outlined),
+                            onPressed: () =>
+                                _savePrivate(fieldId, ctrl.text),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _editField(
     String title,
     String initial,
@@ -487,46 +599,15 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                   ),
                                 ],
                               ),
-                              const Divider(height: 20),
-                              _row('ID', _str(_user, 'id', '-')),
-                              _row('用户昵称', nickname.isEmpty ? '-' : nickname),
-                              _row('用户名', username.isEmpty ? '-' : username),
-                              _row('应用ID', _str(_user, 'appId', widget.appId)),
-                              _row('注册时间', _str(_user, 'fromTime', '-')),
-                              _row('到期时间', _str(_user, 'endTime', '-')),
-                              _row('成长值', _str(_user, 'growth', '0')),
-                              _row('会员等级', _str(_user, 'memberLevel', '0')),
-                              _row('机器码', _str(_user, 'mac', '')),
-                              _row('机器码数量', _str(_user, 'macCount', '0')),
-                              _row('IP', _str(_user, 'ip', '')),
-                              _row('是否禁用', isDisable ? '是' : '否'),
-                              _row(
-                                '在线',
-                                online == '1'
-                                    ? '是'
-                                    : (online == '0' ? '否' : '状态未返回'),
-                              ),
+                              const SizedBox(height: 6),
+                              Text('ID: ${_str(_user, 'id', '-')}',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textLight)),
                             ],
                           ),
                         ),
                         const SizedBox(height: 14),
-                        if (_config.isNotEmpty) ...[
-                          GlassCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('用户配置',
-                                    style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 8),
-                                for (final f in _configLabels)
-                                  _row(f[1], _configDisplay(f[0])),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                        ],
                         GlassCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -571,17 +652,8 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                 }
                               }),
                               const SizedBox(height: 10),
-                              _actionBtn('修改到期时间', Icons.update, () {
-                                _editField(
-                                  '修改到期时间',
-                                  _str(_user, 'endTime', ''),
-                                  (v) => Api.updateVipUserEndTime({
-                                    'appId': widget.appId,
-                                    'userId': widget.userId,
-                                    'endTime': v,
-                                  }),
-                                );
-                              }),
+                              _actionBtn('修改到期时间', Icons.update,
+                                  _editEndTime),
                               const SizedBox(height: 10),
                               _actionBtn('修改机器码', Icons.laptop_mac, () {
                                 _editField(
@@ -606,6 +678,9 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                   }),
                                 );
                               }),
+                              const SizedBox(height: 10),
+                              _actionBtn('私有数据', Icons.data_object,
+                                  _openPrivateData),
                               const SizedBox(height: 4),
                               GestureDetector(
                                 onTap: _unbind,
@@ -623,75 +698,6 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                           fontWeight: FontWeight.w600)),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        GlassCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('私有数据',
-                                  style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 10),
-                              if (_privateLoading)
-                                const Center(
-                                    child: Padding(
-                                  padding: EdgeInsets.all(16),
-                                  child: CircularProgressIndicator(),
-                                ))
-                              else if (_privateError != null)
-                                Text(_privateError!,
-                                    style: const TextStyle(
-                                        color: AppColors.textLight))
-                              else if (_privateFields.isEmpty)
-                                const Text('当前应用暂无私有数据字段',
-                                    style: TextStyle(
-                                        color: AppColors.textLight))
-                              else
-                                for (final f in _privateFields) ...[
-                                  Builder(builder: (context) {
-                                    final fieldId = (f['fieldId'] ??
-                                            f['field_id'] ??
-                                            f['id'] ??
-                                            '')
-                                        .toString();
-                                    final label = (f['field'] ?? f['name'] ?? '字段')
-                                        .toString();
-                                    final ctrl = _privateCtrls[fieldId];
-                                    if (ctrl == null) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    return Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(label,
-                                            style: const TextStyle(
-                                                fontSize: 13,
-                                                color: AppColors.textSub)),
-                                        const SizedBox(height: 6),
-                                        TextField(
-                                          controller: ctrl,
-                                          decoration: const InputDecoration(
-                                              isDense: true),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Align(
-                                          alignment: Alignment.centerRight,
-                                          child: FilledButton(
-                                            onPressed: () =>
-                                                _savePrivate(fieldId, ctrl.text),
-                                            child: const Text('保存'),
-                                          ),
-                                        ),
-                                        const Divider(height: 20),
-                                      ],
-                                    );
-                                  }),
-                                ],
                             ],
                           ),
                         ),
