@@ -169,6 +169,25 @@ class _VipUserPageState extends State<VipUserPage> {
 
   List<int> get _selectedIds => _selected.toList();
 
+  List<int> get _pageUserIds => _list.map(_uid).whereType<int>().toList();
+
+  bool get _allPageSelected {
+    final ids = _pageUserIds;
+    return ids.isNotEmpty && ids.every(_selected.contains);
+  }
+
+  void _toggleSelectAllPage() {
+    final ids = _pageUserIds;
+    if (ids.isEmpty) return;
+    setState(() {
+      if (_allPageSelected) {
+        _selected.removeAll(ids);
+      } else {
+        _selected.addAll(ids);
+      }
+    });
+  }
+
   String _username(Map<String, dynamic> u) =>
       _str(u, 'username', _str(u, 'userName', '-'));
 
@@ -663,6 +682,7 @@ class _VipUserPageState extends State<VipUserPage> {
             padding: EdgeInsets.fromLTRB(16, 16, 16, _selected.isEmpty ? 16 : 96),
             children: [
               _buildToolbar(),
+              if (_list.isNotEmpty) _buildSelectToolbar(),
               const SizedBox(height: 14),
               if (_list.isEmpty)
                 _buildEmpty()
@@ -726,6 +746,44 @@ class _VipUserPageState extends State<VipUserPage> {
     );
   }
 
+  Widget _buildSelectToolbar() {
+    final allChecked = _allPageSelected;
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 4),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: _toggleSelectAllPage,
+            child: Row(
+              children: [
+                Icon(
+                  allChecked
+                      ? Icons.check_box
+                      : Icons.check_box_outline_blank,
+                  size: 20,
+                  color: allChecked ? AppColors.info : AppColors.textLight,
+                ),
+                const SizedBox(width: 6),
+                Text('全选本页',
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: allChecked
+                            ? AppColors.info
+                            : AppColors.textMain)),
+              ],
+            ),
+          ),
+          const Spacer(),
+          Text(
+            _selected.isNotEmpty ? '已选 ${_selected.length} 条' : '本页共 ${_list.length} 条',
+            style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+          ),
+        ],
+      ),
+    );
+  }
+
   // 顶部对全部用户操作时先选一个用户
   Future<void> _logoutForAll() async {
     final sel = await _showSelectUser();
@@ -756,17 +814,29 @@ class _VipUserPageState extends State<VipUserPage> {
           Row(
             children: [
               if (id != null)
-                Checkbox(
-                  value: _selected.contains(id),
-                  onChanged: (v) {
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
                     setState(() {
-                      if (v == true) {
-                        _selected.add(id);
-                      } else {
+                      if (_selected.contains(id)) {
                         _selected.remove(id);
+                      } else {
+                        _selected.add(id);
                       }
                     });
                   },
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                    child: Icon(
+                      _selected.contains(id)
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: _selected.contains(id)
+                          ? AppColors.info
+                          : AppColors.textLight,
+                    ),
+                  ),
                 ),
               Expanded(
                 child: Text(
