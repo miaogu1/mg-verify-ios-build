@@ -145,6 +145,13 @@ class _LevelTabState extends State<_LevelTab> {
 
   List<Map<String, dynamic>> _extractList(Map<String, dynamic> res) {
     dynamic data = res['data'] ?? res;
+    if (data is String) {
+      try {
+        data = jsonDecode(data);
+      } catch (_) {
+        data = null;
+      }
+    }
     if (data is Map) {
       if (data['data'] is List) {
         data = data['data'];
@@ -184,37 +191,39 @@ class _LevelTabState extends State<_LevelTab> {
 
   Future<void> _addEdit([Map<String, dynamic>? origin]) async {
     final isEdit = origin != null;
+    final levelCtrl = TextEditingController(
+        text: isEdit ? _str(origin, 'level', '') : '');
     final nameCtrl = TextEditingController(
-        text:
-            isEdit ? _str(origin, 'name', _str(origin, 'levelName', '')) : '');
-    final expCtrl = TextEditingController(
-        text: isEdit ? _str(origin, 'exp', _str(origin, 'needExp', '')) : '');
-    final descCtrl =
-        TextEditingController(text: isEdit ? _str(origin, 'desc', '') : '');
+        text: isEdit
+            ? _str(origin, 'levelName', _str(origin, 'name', ''))
+            : '');
+    final growthCtrl = TextEditingController(
+        text: isEdit
+            ? _str(origin, 'growth', _str(origin, 'exp', ''))
+            : '');
 
-    final id = isEdit ? _str(origin, 'id', '') : '';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isEdit ? '编辑等级' : '新增等级'),
+        title: Text(isEdit ? '编辑成长等级' : '新增成长等级'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              TextField(
+                controller: levelCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '等级编号'),
+              ),
               TextField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(labelText: '等级名称'),
               ),
               const SizedBox(height: 8),
               TextField(
-                controller: expCtrl,
+                controller: growthCtrl,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: '所需成长值'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: descCtrl,
-                decoration: const InputDecoration(labelText: '描述'),
               ),
             ],
           ),
@@ -232,16 +241,40 @@ class _LevelTabState extends State<_LevelTab> {
       ),
     );
     if (ok != true || !mounted) return;
+    final level = int.tryParse(levelCtrl.text.trim()) ?? 0;
     final name = nameCtrl.text.trim();
-    final exp = expCtrl.text.trim();
-    final desc = descCtrl.text.trim();
+    final growth = int.tryParse(growthCtrl.text.trim()) ?? 0;
+    if (level <= 0 || name.isEmpty) {
+      showToast('请填写等级编号和等级名称');
+      return;
+    }
+    final levels = _list
+        .map((e) => {
+              'level': int.tryParse(_str(e, 'level', '0')) ?? 0,
+              'levelName': _str(e, 'levelName', _str(e, 'name', '')),
+              'growth': int.tryParse(
+                      _str(e, 'growth', _str(e, 'exp', '0'))) ??
+                  0,
+            })
+        .toList();
+    if (isEdit) {
+      final oldLevel = int.tryParse(_str(origin, 'level', '0')) ?? 0;
+      final idx = levels.indexWhere((e) => e['level'] == oldLevel);
+      final item = {'level': level, 'levelName': name, 'growth': growth};
+      if (idx >= 0) {
+        levels[idx] = item;
+      } else {
+        levels.add(item);
+      }
+    } else {
+      levels.add({'level': level, 'levelName': name, 'growth': growth});
+    }
+    levels.sort((a, b) =>
+        (a['growth'] as int).compareTo(b['growth'] as int));
     try {
       final res = await Api.saveVipUserLevel({
         'appId': _appId,
-        if (id.isNotEmpty) 'id': id,
-        'name': name,
-        'exp': exp,
-        'desc': desc,
+        'level': jsonEncode(levels),
       });
       if (res['code'] == 1) {
         showToast('保存成功', success: true);
@@ -255,8 +288,8 @@ class _LevelTabState extends State<_LevelTab> {
   }
 
   Future<void> _delete(Map<String, dynamic> level) async {
-    final id = _str(level, 'id', '');
-    if (id.isEmpty || id == '-') {
+    final levelNo = _str(level, 'level', _str(level, 'id', ''));
+    if (levelNo.isEmpty || levelNo == '-') {
       showToast('缺少等级ID');
       return;
     }
@@ -279,7 +312,7 @@ class _LevelTabState extends State<_LevelTab> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      final res = await Api.deleteVipUserLevel(id, _appId);
+      final res = await Api.deleteVipUserLevel(levelNo, _appId);
       if (res['code'] == 1) {
         showToast('删除成功', success: true);
         _load();
@@ -327,9 +360,9 @@ class _LevelTabState extends State<_LevelTab> {
   }
 
   Widget _card(Map<String, dynamic> m) {
-    final name = _str(m, 'name', _str(m, 'levelName', '-'));
-    final exp = _str(m, 'exp', _str(m, 'needExp', '-'));
-    final desc = _str(m, 'desc', '');
+    final level = _str(m, 'level', '-');
+    final name = _str(m, 'levelName', _str(m, 'name', '-'));
+    final growth = _str(m, 'growth', _str(m, 'exp', '-'));
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -337,21 +370,14 @@ class _LevelTabState extends State<_LevelTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(name,
+          Text('L$level · $name',
               style: const TextStyle(
                   fontSize: 16,
                   color: AppColors.textMain,
                   fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
-          Text('所需成长值：$exp',
+          Text('所需成长值：$growth',
               style: const TextStyle(fontSize: 13, color: AppColors.textSub)),
-          if (desc.isNotEmpty && desc != '-')
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(desc,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.textLight)),
-            ),
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
