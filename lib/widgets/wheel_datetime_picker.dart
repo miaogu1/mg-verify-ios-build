@@ -60,7 +60,7 @@ class _WheelDateTimeSheetState extends State<_WheelDateTimeSheet> {
 
   String get _headerText {
     final d = _selected;
-    return '${d.year}年${d.month}月${d.day}日 星期${_weekdays[d.weekday - 1]}';
+    return '${d.year}年${d.month}月${d.day}日星期${_weekdays[d.weekday - 1]}';
   }
 
   String _two(int n) => n.toString().padLeft(2, '0');
@@ -89,12 +89,19 @@ class _WheelDateTimeSheetState extends State<_WheelDateTimeSheet> {
               ),
             ],
           ),
-          Text(
-            _headerText,
-            style: const TextStyle(
-                fontSize: 18,
-                color: Color(0xFF1F2937),
-                fontWeight: FontWeight.w500),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                _headerText,
+                style: const TextStyle(
+                    fontSize: 18,
+                    color: Color(0xFF1F2937),
+                    fontWeight: FontWeight.w500),
+              ),
+              const Icon(Icons.arrow_drop_down,
+                  color: Color(0xFF1F2937), size: 22),
+            ],
           ),
           const SizedBox(height: 4),
           Expanded(
