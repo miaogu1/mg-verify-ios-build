@@ -25,7 +25,12 @@ class _VipUserPageState extends State<VipUserPage> {
   final _passwordInput = TextEditingController();
   final _searchCtrl = TextEditingController();
   String _keyword = '';
+  String _searchField = 'keyword';
   int _onlineTotal = 0;
+  int _current = 1;
+  static const int _pagesSize = 20;
+  int _total = 0;
+  final Set<int> _expanded = {};
   int _userTab = 0; // 0=用户列表, 1=签到日志, 2=等级配置
   @override
   void dispose() {
@@ -78,26 +83,37 @@ class _VipUserPageState extends State<VipUserPage> {
     try {
       final res = await Api.getVipUserList({
         'appId': _appId,
-        'current': 1,
-        'pagesSize': 20,
-        'keyword': _keyword,
+        'current': _current,
+        'pagesSize': _searchField == 'online' ? 100 : _pagesSize,
+        'keyword': _searchField == 'keyword' ? _keyword : '',
         // 后端 isMember/isDisable 默认 0，会过滤掉有效会员和已禁用账号；
         // 与网站默认筛选一致，3 表示全部。
-        'isMember': 3,
-        'isDisable': 3,
+        'isMember': _searchField == 'member'
+            ? 1
+            : (_searchField == 'nonmember' ? 0 : 3),
+        'isDisable': _searchField == 'normal'
+            ? 0
+            : (_searchField == 'disabled' ? 1 : 3),
       });
       if (!mounted) return;
-      final list = _extractList(res);
+      var list = _extractList(res);
+      if (_searchField == 'online') {
+        list = list.where((u) => _str(u, 'online', '0') == '1').toList();
+      }
       final dynamic root = res['data'] is Map ? res['data'] : res;
       final online = root is Map
           ? (int.tryParse('${root['onlineTotal'] ?? root['online_total'] ?? 0}') ??
               0)
           : 0;
+      final total = _searchField == 'online'
+          ? list.length
+          : (root is Map ? (int.tryParse('${root['total'] ?? 0}') ?? 0) : 0);
       setState(() {
         _list
           ..clear()
           ..addAll(list);
         _onlineTotal = online;
+        _total = total;
       });
       if (res['code'] != 1 && list.isEmpty) {
         // code 非 1 时 api_client 已 showToast 并抛异常，这里兜底
@@ -478,84 +494,165 @@ class _VipUserPageState extends State<VipUserPage> {
     }
   }
 
-  static const _privateFields = [
-    ['bindIp', '绑定IP'],
-    ['bindMac', '绑定机器码'],
-    ['unbind', '允许解绑'],
-    ['unbindTime', '解绑扣时'],
-    ['unbindMac', '解绑机器码'],
-    ['unbindCount', '解绑次数'],
-    ['macMore', '多设备登录'],
-    ['macMoreCount', '多设备数量'],
-    ['macOnlineRule', '多设备在线规则'],
-    ['heartTime', '心跳时间'],
-    ['heartCount', '心跳次数'],
-    ['heartExtentTime', '心跳延长'],
-    ['register', '允许注册'],
-    ['registerMode', '注册模式'],
-    ['registerTime', '注册时长'],
-    ['registerTimeUnit', '注册时长单位'],
-  ];
-
   Future<void> _showPrivateData(Map<String, dynamic> user) async {
     final id = _uid(user);
     if (id == null) return;
-    Map<String, dynamic> config = {};
-    try {
-      final res = await Api.getVipUserPrivate(id);
-      final data = res['data'];
-      if (data is Map && data['config'] is Map) {
-        config = Map<String, dynamic>.from(data['config'] as Map);
-      } else if (data is Map) {
-        config = Map<String, dynamic>.from(data);
-      }
-    } catch (_) {
-      // 无配置时使用空表单
-    }
-    if (!mounted) return;
-    final ctrls = <String, TextEditingController>{
-      for (final f in _privateFields)
-        f[0]!: TextEditingController(text: _str(config, f[0]!, '0')),
-    };
-    final saved = await showDialog<bool>(
+    final ctrls = <String, TextEditingController>{};
+    bool loading = true;
+    String? error;
+    List<Map<String, dynamic>> fields = [];
+    bool started = false;
+    await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('私有数据 - ${_username(user)}'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final f in _privateFields)
-              TextField(
-                controller: ctrls[f[0]!],
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                    labelText: f[1]!, isDense: true),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          List<Map<String, dynamic>> extractFields(Map<String, dynamic> res) {
+            dynamic data = res['data'] ?? res;
+            if (data is Map && data['data'] is List) {
+              data = data['data'];
+            }
+            if (data is List) {
+              return data
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList();
+            }
+            return [];
+          }
+
+          Future<void> load() async {
+            try {
+              final res =
+                  await Api.getCardPrivateData(_appId, id.toString());
+              fields = extractFields(res);
+              for (final f in fields) {
+                final fieldId = (f['fieldId'] ??
+                        f['field_id'] ??
+                        f['id'] ??
+                        '')
+                    .toString();
+                if (fieldId.isNotEmpty && !ctrls.containsKey(fieldId)) {
+                  ctrls[fieldId] = TextEditingController(
+                    text: (f['values'] ?? f['value'] ?? '').toString(),
+                  );
+                }
+              }
+            } catch (_) {
+              error = '私有数据加载失败，请关闭后重试';
+            }
+            if (ctx.mounted) {
+              setDialogState(() => loading = false);
+            }
+          }
+
+          if (!started) {
+            started = true;
+            load();
+          }
+          return AlertDialog(
+            title: Text('私有数据 - ${_username(user)}'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: loading
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : error != null
+                      ? Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(error!,
+                              style: const TextStyle(
+                                  color: AppColors.textLight)),
+                        )
+                      : fields.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Text('当前应用暂无私有数据字段',
+                                  style: TextStyle(
+                                      color: AppColors.textLight)),
+                            )
+                          : SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final f in fields) ...[
+                                    Builder(builder: (context) {
+                                      final fieldId = (f['fieldId'] ??
+                                              f['field_id'] ??
+                                              f['id'] ??
+                                              '')
+                                          .toString();
+                                      final label = (f['field'] ??
+                                              f['name'] ??
+                                              '字段')
+                                          .toString();
+                                      final ctrl = ctrls[fieldId];
+                                      if (ctrl == null) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(label,
+                                              style: const TextStyle(
+                                                  fontSize: 13,
+                                                  color: AppColors.textSub)),
+                                          const SizedBox(height: 6),
+                                          TextField(
+                                            controller: ctrl,
+                                            decoration: const InputDecoration(
+                                                isDense: true),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Align(
+                                            alignment: Alignment.centerRight,
+                                            child: FilledButton(
+                                              onPressed: () async {
+                                                try {
+                                                  final saveRes =
+                                                      await Api.saveCardPrivateData(
+                                                    _appId,
+                                                    id.toString(),
+                                                    fieldId,
+                                                    ctrl.text,
+                                                  );
+                                                  if (saveRes['code'] == 1) {
+                                                    showToast(
+                                                        saveRes['msg']
+                                                                ?.toString() ??
+                                                            '保存成功',
+                                                        success: true);
+                                                  }
+                                                } catch (_) {
+                                                  // 已提示
+                                                }
+                                              },
+                                              child: const Text('保存'),
+                                            ),
+                                          ),
+                                          const Divider(height: 20),
+                                        ],
+                                      );
+                                    }),
+                                  ],
+                                ],
+                              ),
+                            ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('关闭'),
               ),
-          ]),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('保存'),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
-    if (saved != true || !mounted) return;
-    try {
-      final payload = <String, dynamic>{'appId': _appId, 'userId': id};
-      for (final f in _privateFields) {
-        payload[f[0]!] = int.tryParse(ctrls[f[0]!]!.text.trim()) ?? 0;
-      }
-      final res = await Api.saveVipUserPrivate(payload);
-      if (res['code'] == 1) {
-        showToast(res['msg']?.toString() ?? '保存成功', success: true);
-      }
-    } catch (_) {
-      // 已提示
+    for (final c in ctrls.values) {
+      c.dispose();
     }
   }
 
@@ -825,6 +922,8 @@ class _VipUserPageState extends State<VipUserPage> {
                       _buildEmpty()
                     else
                       ..._list.map(_buildUserCard),
+                    if (_total > 0 && _searchField != 'online')
+                      _buildPagination(),
                   ],
                 ),
               ),
@@ -872,16 +971,51 @@ class _VipUserPageState extends State<VipUserPage> {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
       child: Row(
         children: [
+          Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: _searchField,
+                isDense: true,
+                style:
+                    const TextStyle(fontSize: 13, color: AppColors.textMain),
+                items: const [
+                  DropdownMenuItem(value: 'keyword', child: Text('昵称/账号')),
+                  DropdownMenuItem(value: 'online', child: Text('在线')),
+                  DropdownMenuItem(value: 'normal', child: Text('正常账户')),
+                  DropdownMenuItem(value: 'disabled', child: Text('已禁用')),
+                  DropdownMenuItem(value: 'member', child: Text('有效会员')),
+                  DropdownMenuItem(value: 'nonmember', child: Text('非会员')),
+                ],
+                onChanged: (v) {
+                  if (v == null || v == _searchField) return;
+                  setState(() {
+                    _searchField = v;
+                    _current = 1;
+                  });
+                  _load();
+                },
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: _searchCtrl,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _doSearch(),
-              decoration: const InputDecoration(
-                hintText: '搜索昵称或账号',
-                prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                hintText: _searchField == 'keyword'
+                    ? '搜索昵称或账号'
+                    : '选择左侧筛选或输入关键词',
+                prefixIcon: const Icon(Icons.search),
                 isDense: true,
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
           ),
@@ -899,8 +1033,50 @@ class _VipUserPageState extends State<VipUserPage> {
   }
 
   void _doSearch() {
+    _current = 1;
     _keyword = _searchCtrl.text.trim();
     _load();
+  }
+
+  int get _totalPages =>
+      _total <= 0 ? 1 : ((_total + _pagesSize - 1) ~/ _pagesSize);
+
+  void _goPage(int page) {
+    if (page < 1 || page > _totalPages || page == _current) return;
+    setState(() => _current = page);
+    _load();
+  }
+
+  Widget _buildPagination() {
+    final pages = _totalPages;
+    return GlassCard(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      radius: 14,
+      shadow: false,
+      child: Column(
+        children: [
+          Text('第 $_current/$pages 页 · 共 $_total 条',
+              style: const TextStyle(fontSize: 12, color: AppColors.textSub)),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _current > 1 ? () => _goPage(_current - 1) : null,
+                child: const Text('上一页'),
+              ),
+              const SizedBox(width: 8),
+              TextButton(
+                onPressed:
+                    _current < pages ? () => _goPage(_current + 1) : null,
+                child: const Text('下一页'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildOnlineRow() {
@@ -1045,10 +1221,26 @@ class _VipUserPageState extends State<VipUserPage> {
     final ip = _str(u, 'ip', _str(u, 'bind_ip', ''));
     final userId = _str(u, 'userId', _str(u, 'id', ''));
     final id = _uid(u);
+    final expanded = id != null && _expanded.contains(id);
+    final memberText = (int.tryParse(memberLevel) ?? 0) > 0
+        ? '$memberLevel 级会员'
+        : '未定级';
+    final statusText = isDisable ? '已禁用' : '正常';
+    final onlineText = online ? '在线' : '离线';
+    void toggleExpand() {
+      if (id == null) return;
+      setState(() {
+        if (expanded) {
+          _expanded.remove(id);
+        } else {
+          _expanded.add(id);
+        }
+      });
+    }
 
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.zero,
       radius: 12,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1068,7 +1260,7 @@ class _VipUserPageState extends State<VipUserPage> {
                     });
                   },
                   child: Padding(
-                    padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                    padding: const EdgeInsets.only(left: 16, right: 8),
                     child: Icon(
                       _selected.contains(id)
                           ? Icons.check_circle
@@ -1080,68 +1272,200 @@ class _VipUserPageState extends State<VipUserPage> {
                     ),
                   ),
                 ),
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: AppColors.primary.withOpacity(0.12),
-                child: Text(
-                  displayName.substring(0, 1),
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
+              Expanded(
+                child: InkWell(
+                  onTap: toggleExpand,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
+                          backgroundColor:
+                              AppColors.primary.withOpacity(0.12),
+                          child: Text(
+                            displayName.substring(0, 1),
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                displayName,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  color: AppColors.textMain,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text('@$username',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textLight)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayName,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        color: AppColors.textMain,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text('@$username',
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.textLight)),
-                  ],
+              TextButton(
+                onPressed: () => _showUserDetail(u),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 36),
+                ),
+                child: const Text('详情', style: TextStyle(fontSize: 12)),
+              ),
+              IconButton(
+                onPressed: toggleExpand,
+                padding: const EdgeInsets.only(right: 8),
+                constraints: const BoxConstraints(),
+                icon: Icon(
+                  expanded ? Icons.expand_less : Icons.expand_more,
+                  color: AppColors.textLight,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          if (userId.isNotEmpty) _kv('用户标识', userId),
-          _kv('成长值', growth),
-          _kv(
-              '会员等级',
-              (int.tryParse(memberLevel) ?? 0) > 0
-                  ? '$memberLevel 级会员'
-                  : '未定级'),
-          _kv('会员有效期', endTime.isEmpty ? '未设置' : endTime),
-          _kv('注册时间', fromTime.isEmpty ? '-' : fromTime),
-          _kv('状态', isDisable ? '已禁用' : '正常'),
-          _kv('在线状态', online ? '在线' : '离线'),
-          _kv('机器码', mac.isEmpty ? '未绑定' : mac),
-          _kv('绑定IP', ip.isEmpty ? '未绑定' : ip),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
+          if (!expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 2,
+                children: [
+                  Text('成长值 $growth',
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textSub)),
+                  Text(memberText,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textSub)),
+                  Text(statusText,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textSub)),
+                  Text(onlineText,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textSub)),
+                ],
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (userId.isNotEmpty) _kv('用户标识', userId),
+                  _kv('成长值', growth),
+                  _kv('会员等级', memberText),
+                  _kv('会员有效期', endTime.isEmpty ? '未设置' : endTime),
+                  _kv('注册时间', fromTime.isEmpty ? '-' : fromTime),
+                  _kv('状态', statusText),
+                  _kv('在线状态', onlineText),
+                  _kv('机器码', mac.isEmpty ? '未绑定' : mac),
+                  _kv('绑定IP', ip.isEmpty ? '未绑定' : ip),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      _btn('编辑', AppColors.info, () => _editUser(u)),
+                      _btn('私有数据', AppColors.purple,
+                          () => _showPrivateData(u)),
+                      _btn('删除', AppColors.danger,
+                          () => _deleteUserAccount(u)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteUserAccount(Map<String, dynamic> u) async {
+    final id = _uid(u);
+    if (id == null) return;
+    final ok = await _confirm('删除会员', '确定要删除该会员吗？此操作不可恢复。');
+    if (ok != true || !mounted) return;
+    try {
+      final res = await Api.deleteVipUsers(int.parse(_appId), [id]);
+      if (res['code'] == 1) {
+        showToast('删除成功', success: true);
+        _load();
+      }
+    } catch (_) {
+      // 已提示
+    }
+  }
+
+  Future<void> _showUserDetail(Map<String, dynamic> u) async {
+    final nickname = _str(u, 'nickname', '').trim();
+    final username = _str(u, 'username', _str(u, 'userName', '-'));
+    final displayName = nickname.isNotEmpty && nickname != '-'
+        ? nickname
+        : (username.isNotEmpty && username != '-' ? username : '未命名会员');
+    final rows = <List<String>>[
+      ['用户名称', displayName],
+      ['账号', username],
+      ['用户标识', _str(u, 'userId', _str(u, 'id', '-'))],
+      ['成长值', _str(u, 'growth', '0')],
+      ['会员等级', _str(u, 'memberLevel', '0')],
+      ['会员有效期', _str(u, 'endTime', _str(u, 'end_time', '未设置'))],
+      ['注册时间', _str(u, 'fromTime', _str(u, 'from_time', '-'))],
+      ['状态', _str(u, 'isDisable', '0') == '1' ? '已禁用' : '正常'],
+      ['在线状态', _str(u, 'online', '0') == '1' ? '在线' : '离线'],
+      ['机器码', _str(u, 'mac', '未绑定')],
+      ['绑定IP', _str(u, 'ip', '未绑定')],
+    ];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('会员详情 - $displayName'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _btn('编辑', AppColors.info, () => _editUser(u)),
-              _btn('私有数据', AppColors.purple, () => _showPrivateData(u)),
-              _btn('加时/减时', AppColors.primary, () {
-                final uid = _uid(u);
-                if (uid != null) _submitAddTime([uid]);
-              }),
-              _btn('下线', AppColors.warning, () => _logout(u)),
-              _btn('解绑', AppColors.danger, () => _unbind(u)),
+              for (final r in rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 76,
+                        child: Text(r[0],
+                            style: const TextStyle(
+                                fontSize: 13, color: AppColors.textSub)),
+                      ),
+                      Expanded(
+                        child: SelectableText(
+                          r[1].isEmpty || r[1] == '-' ? '未设置' : r[1],
+                          style: const TextStyle(
+                              fontSize: 13, color: AppColors.textMain),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
           ),
         ],
       ),

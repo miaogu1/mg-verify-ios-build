@@ -532,6 +532,18 @@ class Api {
         data: {'markId': cardId},
       );
 
+  /// 保存单个私有数据字段（POST /app/app-expand/dev/{appId}）
+  static Future<Map<String, dynamic>> saveCardPrivateData(
+          String appId,
+          String markId,
+          String fieldId,
+          String values) =>
+      _client.request(
+        url: '/app/app-expand/dev/$appId',
+        method: 'POST',
+        data: {'markId': markId, 'fieldId': fieldId, 'values': values},
+      );
+
   // ========== 应用主页（app-config-home） ==========
 
   /// 获取应用主页配置（对应后端 /api/developer/app/home-config/{appId} GET）
