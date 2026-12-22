@@ -76,19 +76,7 @@ class _WheelDateTimeSheetState extends State<_WheelDateTimeSheet> {
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('取消'),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(_selected),
-                child: const Text('确定'),
-              ),
-            ],
-          ),
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -169,7 +157,35 @@ class _WheelDateTimeSheetState extends State<_WheelDateTimeSheet> {
               ],
             ),
           ),
-          SizedBox(height: bottom),
+          SizedBox(
+            height: 48 + bottom,
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消',
+                        style: TextStyle(
+                            fontSize: 17, color: Color(0xFF1A73E8))),
+                  ),
+                ),
+                Container(
+                    width: 1,
+                    height: 26,
+                    color: const Color(0xFFE0E0E0)),
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(_selected),
+                    child: const Text('确定',
+                        style: TextStyle(
+                            fontSize: 17,
+                            color: Color(0xFF1A73E8),
+                            fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

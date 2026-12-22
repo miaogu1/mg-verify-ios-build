@@ -143,6 +143,10 @@ class CookieWebApp extends StatelessWidget {
               inputDecorationTheme: InputDecorationTheme(
                 filled: true,
                 fillColor: AppColors.glassFill,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                labelStyle: const TextStyle(color: AppColors.textSub),
+                floatingLabelStyle: const TextStyle(color: AppColors.textSub),
+                hintStyle: const TextStyle(color: AppColors.textLight),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 border: OutlineInputBorder(
