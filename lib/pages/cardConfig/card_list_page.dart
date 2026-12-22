@@ -1042,8 +1042,6 @@ class _CardListPageState extends State<CardListPage> {
               _buildTopActionBar(),
               if (_cardList.isNotEmpty) _buildSelectToolbar(),
               Expanded(child: _buildCardList()),
-              // 批量操作时悬浮条占据底部, 分页条暂时收起避免遮挡
-              if (_total > 0 && _selectedCardIds.isEmpty) _buildPagination(),
             ],
           ),
           // 悬浮批量操作条：选中卡密后悬浮底部, 拉到列表任意位置都能直接操作
@@ -1141,36 +1139,73 @@ class _CardListPageState extends State<CardListPage> {
 
   /// 搜索栏
   Widget _buildMemberTypeBar() {
-    return Container(
-      color: Colors.white,
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      child: SegmentedButton<int>(
-        segments: const [
-          ButtonSegment(value: 0, label: Text('注册码')),
-          ButtonSegment(value: 1, label: Text('充值码')),
-        ],
-        selected: {_memberCardType},
-        showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
-          visualDensity: VisualDensity.compact,
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        radius: 12,
+        shadow: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 0, label: Text('注册码')),
+                  ButtonSegment(value: 1, label: Text('充值码')),
+                ],
+                selected: {_memberCardType},
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  selectedBackgroundColor:
+                      AppColors.primary.withOpacity(0.16),
+                  foregroundColor: AppColors.textMain,
+                  selectedForegroundColor: AppColors.primary,
+                  side: BorderSide(color: Colors.white.withOpacity(0.65)),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onSelectionChanged: (s) {
+                  final value = s.first;
+                  if (value == _memberCardType) return;
+                  setState(() {
+                    _memberCardType = value;
+                    _searchField = 'card';
+                    _searchCtrl.clear();
+                    _searchKeyword = '';
+                    _current = 1;
+                    _cardList = [];
+                    _total = 0;
+                    _totalPages = 0;
+                    _selectedCardIds.clear();
+                  });
+                  _loadCardList();
+                },
+              ),
+            ),
+            const SizedBox(width: 6),
+            TextButton.icon(
+              onPressed: _openVipUsers,
+              icon: const Icon(Icons.people_outline, size: 18),
+              label: const Text('用户列表', style: TextStyle(fontSize: 12)),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
         ),
-        onSelectionChanged: (s) {
-          final value = s.first;
-          if (value == _memberCardType) return;
-          setState(() {
-            _memberCardType = value;
-            _searchField = 'card';
-            _searchCtrl.clear();
-            _searchKeyword = '';
-            _current = 1;
-            _cardList = [];
-            _total = 0;
-            _totalPages = 0;
-            _selectedCardIds.clear();
-          });
-          _loadCardList();
-        },
       ),
+    );
+  }
+
+  void _openVipUsers() {
+    Navigator.of(context).pushNamed(
+      '/vipUser',
+      arguments: {
+        'appId': _appId,
+        'app': {'id': _appId, 'name': _appName, 'type': _appType},
+      },
     );
   }
 
@@ -1320,11 +1355,16 @@ class _CardListPageState extends State<CardListPage> {
         child: Text('暂无卡密数据', style: TextStyle(color: AppColors.textLight)),
       );
     }
-    return ListView.separated(
+    return ListView(
       padding: const EdgeInsets.all(16),
-      itemCount: _cardList.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) => _buildCardItem(index),
+      children: [
+        for (var i = 0; i < _cardList.length; i++) ...[
+          _buildCardItem(i),
+          if (i < _cardList.length - 1) const SizedBox(height: 10),
+        ],
+        // 分页条放在列表末尾，滚到当前页底部才出现
+        if (_total > 0 && _selectedCardIds.isEmpty) _buildPagination(),
+      ],
     );
   }
 
@@ -1592,20 +1632,11 @@ class _CardListPageState extends State<CardListPage> {
 
   /// 分页控件
   Widget _buildPagination() {
-    return Container(
-      margin: const EdgeInsets.all(16),
+    return GlassCard(
+      margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+      radius: 14,
+      shadow: false,
       child: Column(
         children: [
           Row(
@@ -1653,10 +1684,12 @@ class _CardListPageState extends State<CardListPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: disabled ? const Color(0xFFF5F7FA) : Colors.white,
+          color: disabled
+              ? Colors.white.withOpacity(0.18)
+              : Colors.white.withOpacity(0.42),
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: disabled ? const Color(0xFFEBEEF5) : const Color(0xFFDCDFE6),
+            color: Colors.white.withOpacity(disabled ? 0.25 : 0.7),
           ),
         ),
         child: Text(

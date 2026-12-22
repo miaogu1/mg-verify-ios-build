@@ -163,6 +163,9 @@ class _AppSelectorState extends State<_AppSelector> {
     if (old.appType != widget.appType) {
       _searchCtrl.clear();
       _filtered = [];
+      if (widget.appType == '2') {
+        _chosen = kAllAppsId;
+      }
       _load();
     }
   }
@@ -207,6 +210,10 @@ class _AppSelectorState extends State<_AppSelector> {
         setState(() {
           _apps = list;
           _applyFilter();
+          // 应用类型“全部”默认选中“全部应用”
+          if (_chosen == null && widget.appType == '2') {
+            _chosen = kAllAppsId;
+          }
           // 当前选中项在切换后不存在时，自动回退到可选项第一条
           if (_chosen == null ||
               (_chosen == kAllAppsId && widget.appType != '2') ||

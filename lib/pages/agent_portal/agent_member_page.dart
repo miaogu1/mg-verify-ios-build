@@ -48,8 +48,11 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                   selectedAppName: _appName,
                   onSelected: _onAppSelected,
                 ),
-                Container(
-                  color: Colors.white.withOpacity(0.5),
+                GlassCard(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  padding: EdgeInsets.zero,
+                  radius: 12,
+                  shadow: false,
                   child: TabBar(
                     labelColor: AppColors.primary,
                     unselectedLabelColor: AppColors.textSub,

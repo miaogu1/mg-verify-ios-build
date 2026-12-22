@@ -17,11 +17,26 @@ class VipLevelPage extends StatefulWidget {
 class _VipLevelPageState extends State<VipLevelPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  bool _initialTabApplied = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialTabApplied) return;
+    _initialTabApplied = true;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is Map) {
+      final tab = int.tryParse('${args['tab'] ?? ''}') ?? 0;
+      if (tab >= 0 && tab < 4) {
+        _tabController.index = tab;
+      }
+    }
   }
 
   @override

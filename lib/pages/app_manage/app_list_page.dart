@@ -153,7 +153,8 @@ class _AppListPageState extends State<AppListPage> {
   }
 
   /// 跳转功能页面
-  void _goToFunction(String route, AppModel app) {
+  void _goToFunction(String route, AppModel app,
+      {Map<String, dynamic>? extra}) {
     final appId = app.displayId;
     if (appId.isEmpty) {
       showToast('应用ID无效');
@@ -161,7 +162,7 @@ class _AppListPageState extends State<AppListPage> {
     }
     Navigator.of(context).pushNamed(
       route,
-      arguments: {'appId': appId, 'app': app.raw},
+      arguments: {'appId': appId, 'app': app.raw, ...?extra},
     );
   }
 
@@ -434,7 +435,9 @@ class _AppListPageState extends State<AppListPage> {
               children: [
                 Row(
                   children: [
-                    _buildActionBtn('安全配置', () => _goToFunction('/keyConfig', app)),
+                    _buildActionBtn(
+                        app.type == 1 ? '用户安全配置' : '安全配置',
+                        () => _goToFunction('/keyConfig', app)),
                     const SizedBox(width: 8),
                     _buildActionBtn('接口安全',
                         () => _goToFunction('/securityConfig', app)),
@@ -456,6 +459,19 @@ class _AppListPageState extends State<AppListPage> {
                         () => _goToFunction('/cloudFunction', app)),
                   ],
                 ),
+                if (app.type == 1) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _buildActionBtn('签到日志',
+                          () => _goToFunction('/vipLevel', app,
+                              extra: {'tab': 2})),
+                      const SizedBox(width: 8),
+                      _buildActionBtn('等级配置',
+                          () => _goToFunction('/vipLevel', app)),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 8),
                 // 接口扩展 / 接口文档（接口文档内嵌加载 yzwendan.blyfw.cn 文档站）
                 Row(

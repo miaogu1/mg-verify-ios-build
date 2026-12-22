@@ -855,20 +855,10 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   }
 
   Widget _buildPagination() {
-    return Container(
+    return GlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.10),
-            blurRadius: 14,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+      radius: 12,
+      shadow: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -916,10 +906,12 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: disabled ? const Color(0xFFF5F7FA) : Colors.white,
+          color: disabled
+              ? Colors.white.withOpacity(0.18)
+              : Colors.white.withOpacity(0.42),
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: disabled ? const Color(0xFFEBEEF5) : const Color(0xFFDCDFE6),
+            color: Colors.white.withOpacity(disabled ? 0.25 : 0.7),
           ),
         ),
         child: Text(
