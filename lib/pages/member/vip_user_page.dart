@@ -1064,6 +1064,10 @@ class _VipUserPageState extends State<VipUserPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TextButton(
+                onPressed: _current > 1 ? () => _goPage(1) : null,
+                child: const Text('首页'),
+              ),
+              TextButton(
                 onPressed: _current > 1 ? () => _goPage(_current - 1) : null,
                 child: const Text('上一页'),
               ),
@@ -1072,6 +1076,10 @@ class _VipUserPageState extends State<VipUserPage> {
                 onPressed:
                     _current < pages ? () => _goPage(_current + 1) : null,
                 child: const Text('下一页'),
+              ),
+              TextButton(
+                onPressed: _current < pages ? () => _goPage(pages) : null,
+                child: const Text('尾页'),
               ),
             ],
           ),
@@ -1319,14 +1327,6 @@ class _VipUserPageState extends State<VipUserPage> {
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: () => _openUserDetail(u),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: const Size(0, 36),
-                ),
-                child: const Text('详情', style: TextStyle(fontSize: 12)),
-              ),
               IconButton(
                 onPressed: toggleExpand,
                 padding: const EdgeInsets.only(right: 8),
@@ -1380,6 +1380,8 @@ class _VipUserPageState extends State<VipUserPage> {
                     spacing: 6,
                     runSpacing: 4,
                     children: [
+                      _btn('编辑详情', AppColors.info,
+                          () => _openUserDetail(u)),
                       _btn('编辑', AppColors.info, () => _editUser(u)),
                       _btn('私有数据', AppColors.purple,
                           () => _showPrivateData(u)),

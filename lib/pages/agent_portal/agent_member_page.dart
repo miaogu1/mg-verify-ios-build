@@ -97,6 +97,7 @@ class _MemberCodeListState extends State<_MemberCodeList> {
   final Set<String> _selected = {};
   int _total = 0;
   int _current = 1;
+  int _totalPages = 1;
   static const int _pagesSize = 10;
   bool _loading = false;
   bool _hasMore = true;
@@ -113,7 +114,6 @@ class _MemberCodeListState extends State<_MemberCodeList> {
   @override
   void initState() {
     super.initState();
-    _scrollCtrl.addListener(_onScroll);
     if (widget.appId.isNotEmpty) _load(reset: true);
   }
 
@@ -150,13 +150,13 @@ class _MemberCodeListState extends State<_MemberCodeList> {
   /// 加载列表（reset=true 回到第一页，否则加载下一页）
   Future<void> _load({bool reset = false}) async {
     if (widget.appId.isEmpty || _loading) return;
-    if (!reset && !_hasMore) return;
+    final page = reset ? 1 : _current;
     setState(() => _loading = true);
     try {
       final Map<String, dynamic> res;
       if (_isRegister) {
         res = await Api.agentRegisterList({
-          'current': reset ? 1 : _current,
+          'current': page,
           'pagesSize': _pagesSize,
           'appId': int.parse(widget.appId),
           'card': _keyword,
@@ -165,7 +165,7 @@ class _MemberCodeListState extends State<_MemberCodeList> {
         });
       } else {
         res = await Api.agentRechargeList({
-          'current': reset ? 1 : _current,
+          'current': page,
           'pagesSize': _pagesSize,
           'appId': int.parse(widget.appId),
           'card': _keyword,
@@ -176,17 +176,15 @@ class _MemberCodeListState extends State<_MemberCodeList> {
       final (list, total) = _parseList(res);
       if (mounted) {
         setState(() {
-          if (reset) {
-            _list
-              ..clear()
-              ..addAll(list);
-            _current = 2;
-          } else {
-            _list.addAll(list);
-            _current++;
-          }
+          _list
+            ..clear()
+            ..addAll(list);
+          _current = page;
           _total = total;
-          _hasMore = _list.length < total;
+          _totalPages = total <= 0
+              ? 1
+              : ((total + _pagesSize - 1) ~/ _pagesSize);
+          _hasMore = false;
         });
       }
     } catch (_) {
@@ -194,6 +192,51 @@ class _MemberCodeListState extends State<_MemberCodeList> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _goPage(int page) {
+    if (page < 1 || page > _totalPages || page == _current) return;
+    setState(() => _current = page);
+    _load();
+  }
+
+  Widget _buildPagination() {
+    final pages = _totalPages;
+    return GlassCard(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      radius: 14,
+      shadow: false,
+      child: Column(
+        children: [
+          Text('第 $_current/$pages 页 · 共 $_total 条',
+              style: const TextStyle(fontSize: 12, color: AppColors.textSub)),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _current > 1 ? () => _goPage(1) : null,
+                child: const Text('首页'),
+              ),
+              TextButton(
+                onPressed: _current > 1 ? () => _goPage(_current - 1) : null,
+                child: const Text('上一页'),
+              ),
+              TextButton(
+                onPressed:
+                    _current < pages ? () => _goPage(_current + 1) : null,
+                child: const Text('下一页'),
+              ),
+              TextButton(
+                onPressed: _current < pages ? () => _goPage(pages) : null,
+                child: const Text('尾页'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   /// 解析 {data:{data:[...], total:N}}，兼容 data 直接为数组
@@ -725,16 +768,8 @@ class _MemberCodeListState extends State<_MemberCodeList> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2)),
                 ),
-              )
-            else if (!_hasMore)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(
-                  child: Text('没有更多了',
-                      style: TextStyle(
-                          fontSize: 12, color: AppColors.textLight)),
-                ),
               ),
+            if (_total > 0) _buildPagination(),
           ],
         ],
       ),

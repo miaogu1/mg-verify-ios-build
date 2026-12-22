@@ -8,8 +8,15 @@ import '../../widgets/glass.dart';
 
 /// 卡密配置页（对应 uni-app 的 keyConfig.vue，安全配置）
 class KeyConfigPage extends StatefulWidget {
-  const KeyConfigPage({super.key, this.cardId});
+  const KeyConfigPage({
+    super.key,
+    this.cardId,
+    this.userId,
+    this.appId,
+  });
   final String? cardId;
+  final int? userId;
+  final String? appId;
 
   @override
   State<KeyConfigPage> createState() => _KeyConfigPageState();
@@ -82,7 +89,10 @@ class _KeyConfigPageState extends State<KeyConfigPage> {
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     final app = args?['app'];
-    if (app is Map) {
+    if (widget.userId != null) {
+      _appId = (widget.appId ?? args?['appId'] ?? '').toString();
+      _appType = 1;
+    } else if (app is Map) {
       final map = app.cast<String, dynamic>();
       _appId = (map['id'] ?? map['appId'] ?? '').toString();
       _appType = (map['type'] ?? map['appType'] ?? 0) is int
@@ -118,19 +128,28 @@ class _KeyConfigPageState extends State<KeyConfigPage> {
       _loaded = false;
     });
     try {
-      final res = widget.cardId != null
-          ? await Api.getSingleCardInfo({'id': widget.cardId})
-          : await Api.getSecurityConfig(_appId, _appType);
+      final res = widget.userId != null
+          ? await Api.getVipUserInfo(widget.userId!)
+          : widget.cardId != null
+              ? await Api.getSingleCardInfo({'id': widget.cardId})
+              : await Api.getSecurityConfig(_appId, _appType);
       if (!mounted) return;
       final payload = res['data'];
-      final data = widget.cardId != null
+      final data = widget.userId != null
           ? (payload is Map ? payload['config'] : null)
-          : payload;
+          : widget.cardId != null
+              ? (payload is Map ? payload['config'] : null)
+              : payload;
       if (data is Map) {
         final map = data.cast<String, dynamic>();
         setState(() {
           _config = {..._config, ...map};
           _config['appId'] = _appId;
+          _syncControllers();
+          _loaded = true;
+        });
+      } else if (widget.userId != null) {
+        setState(() {
           _syncControllers();
           _loaded = true;
         });
@@ -176,12 +195,17 @@ class _KeyConfigPageState extends State<KeyConfigPage> {
 
     setState(() => _saving = true);
     try {
-      final res = widget.cardId != null
-          ? await Api.saveSingleCardConfig(
-              {..._config, 'cardId': int.parse(widget.cardId!)})
-          : _appType == 1
-              ? await Api.saveVipSecurityConfig(_config)
-              : await Api.saveSingleSecurityConfig(_config);
+      final res = widget.userId != null
+          ? await Api.saveVipUserPrivate({
+              ..._config,
+              'userId': widget.userId,
+            })
+          : widget.cardId != null
+              ? await Api.saveSingleCardConfig(
+                  {..._config, 'cardId': int.parse(widget.cardId!)})
+              : _appType == 1
+                  ? await Api.saveVipSecurityConfig(_config)
+                  : await Api.saveSingleSecurityConfig(_config);
       if (res['code'] == 1) {
         showToast('保存成功', success: true);
       }
@@ -197,7 +221,11 @@ class _KeyConfigPageState extends State<KeyConfigPage> {
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       appBar: AppBar(
-        title: Text(widget.cardId == null ? '安全配置' : '单卡安全配置'),
+        title: Text(widget.userId != null
+            ? '会员安全配置'
+            : widget.cardId == null
+                ? '安全配置'
+                : '单卡安全配置'),
       ),
       body: Stack(
         children: [

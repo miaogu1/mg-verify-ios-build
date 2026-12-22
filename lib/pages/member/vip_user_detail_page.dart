@@ -4,6 +4,7 @@ import '../../core/constants.dart';
 import '../../core/network/api.dart';
 import '../../core/network/api_client.dart';
 import '../../widgets/glass.dart';
+import '../app_manage/key_config_page.dart';
 
 /// 会员用户详情页（对齐单码卡密详情页风格，包含用户配置和私有数据）
 class VipUserDetailPage extends StatefulWidget {
@@ -536,7 +537,19 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                       fontWeight: FontWeight.bold)),
                               const SizedBox(height: 12),
                               _actionBtn('会员安全配置', Icons.security,
-                                  _editConfig),
+                                  () async {
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => KeyConfigPage(
+                                      userId: widget.userId,
+                                      appId: widget.appId,
+                                    ),
+                                  ),
+                                );
+                                if (!mounted) return;
+                                _changed = true;
+                                await _load();
+                              }),
                               const SizedBox(height: 10),
                               _actionBtn('恢复应用安全配置', Icons.restore,
                                   () async {

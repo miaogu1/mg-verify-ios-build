@@ -313,6 +313,12 @@ class _CardConfigPageState extends State<CardConfigPage> {
             children: [
               TextButton(
                 onPressed: _current > 1
+                    ? () => setState(() => _current = 1)
+                    : null,
+                child: const Text('首页'),
+              ),
+              TextButton(
+                onPressed: _current > 1
                     ? () => setState(() => _current = _current - 1)
                     : null,
                 child: const Text('上一页'),
@@ -323,6 +329,12 @@ class _CardConfigPageState extends State<CardConfigPage> {
                     ? () => setState(() => _current = _current + 1)
                     : null,
                 child: const Text('下一页'),
+              ),
+              TextButton(
+                onPressed: _current < pages
+                    ? () => setState(() => _current = pages)
+                    : null,
+                child: const Text('尾页'),
               ),
             ],
           ),

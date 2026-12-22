@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
 import '../../core/network/api.dart';
+import '../../core/network/api_client.dart';
 import '../../widgets/glass.dart';
 
 /// 会员应用-签到日志（独立页面，不再放进等级页的多个 Tab）
@@ -23,6 +24,7 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
   int _total = 0;
   int _current = 1;
   static const int _pagesSize = 20;
+  final Set<int> _selected = {};
 
   @override
   void didChangeDependencies() {
@@ -90,11 +92,70 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
           ..clear()
           ..addAll(list);
         _total = total;
+        _selected.clear();
       });
     } catch (_) {
       // 接口层已提示，这里保持空列表
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  List<int> get _pageIds =>
+      _list.map(_recordId).whereType<int>().toList();
+
+  int? _recordId(Map<String, dynamic> m) =>
+      int.tryParse(_str(m, 'id', ''));
+
+  bool get _allPageSelected {
+    final ids = _pageIds;
+    return ids.isNotEmpty && ids.every(_selected.contains);
+  }
+
+  void _toggleSelectAllPage() {
+    final ids = _pageIds;
+    if (ids.isEmpty) return;
+    setState(() {
+      if (_allPageSelected) {
+        _selected.removeAll(ids);
+      } else {
+        _selected.addAll(ids);
+      }
+    });
+  }
+
+  Future<void> _clearAll() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清空签到档案'),
+        content: Text('将永久删除本应用全部 $_total 条签到记录，无法恢复，确定继续吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('永久清空'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final res = await Api.deleteVipUserSigns(_appId);
+      if (res['code'] == 1) {
+        showToast(res['msg']?.toString() ?? '签到档案已清空', success: true);
+        setState(() {
+          _selected.clear();
+          _current = 1;
+        });
+        await _load();
+      }
+    } catch (_) {
+      // 已提示
     }
   }
 
@@ -119,21 +180,42 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
                       ],
                     )
                   : ListView(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.fromLTRB(
+                          16, 16, 16, _selected.isEmpty ? 16 : 90),
                       children: [
                         if (_total > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Text('共 $_total 条签到记录',
-                                style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textLight)),
+                          Row(
+                            children: [
+                              Text('共 $_total 条签到记录',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textLight)),
+                              const Spacer(),
+                              TextButton.icon(
+                                onPressed: _clearAll,
+                                icon: const Icon(Icons.delete_outline, size: 18),
+                                label: const Text('清空本应用档案',
+                                    style: TextStyle(fontSize: 12)),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.danger,
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                            ],
                           ),
+                        if (_list.isNotEmpty) _buildSelectToolbar(),
                         ..._list.map(_card),
                         if (_total > 0) _buildPagination(),
                       ],
                     ),
         ),
+        if (_selected.isNotEmpty)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            child: _buildFloatingBar(),
+          ),
       ],
     );
     if (widget.embedded) return body;
@@ -169,6 +251,10 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               TextButton(
+                onPressed: _current > 1 ? () => _goPage(1) : null,
+                child: const Text('首页'),
+              ),
+              TextButton(
                 onPressed: _current > 1 ? () => _goPage(_current - 1) : null,
                 child: const Text('上一页'),
               ),
@@ -178,7 +264,88 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
                     _current < pages ? () => _goPage(_current + 1) : null,
                 child: const Text('下一页'),
               ),
+              TextButton(
+                onPressed: _current < pages ? () => _goPage(pages) : null,
+                child: const Text('尾页'),
+              ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectToolbar() {
+    final allChecked = _allPageSelected;
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.only(left: 4, right: 4, bottom: 6),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: _toggleSelectAllPage,
+            child: Row(
+              children: [
+                Icon(
+                  allChecked
+                      ? Icons.check_box
+                      : Icons.check_box_outline_blank,
+                  size: 20,
+                  color: allChecked ? AppColors.info : AppColors.textLight,
+                ),
+                const SizedBox(width: 6),
+                Text('全选本页',
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: allChecked
+                            ? AppColors.info
+                            : AppColors.textMain)),
+              ],
+            ),
+          ),
+          const Spacer(),
+          Text(
+            _selected.isNotEmpty
+                ? '已选 ${_selected.length} 条'
+                : '本页共 ${_list.length} 条',
+            style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFloatingBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.88),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withOpacity(0.8)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Text('已选 ${_selected.length}',
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textMain,
+                  fontWeight: FontWeight.w600)),
+          const Spacer(),
+          TextButton(
+            onPressed: _clearAll,
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('清空本应用档案'),
+          ),
+          TextButton(
+            onPressed: () => setState(_selected.clear),
+            child: const Text('取消'),
           ),
         ],
       ),
@@ -195,12 +362,38 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
     final recordId = _str(m, 'id', '-');
     final signTime =
         _str(m, 'signTime', _str(m, 'createTime', _str(m, 'time', '-')));
+    final id = _recordId(m);
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       radius: 12,
       child: Row(
         children: [
+          if (id != null)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                setState(() {
+                  if (_selected.contains(id)) {
+                    _selected.remove(id);
+                  } else {
+                    _selected.add(id);
+                  }
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Icon(
+                  _selected.contains(id)
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  size: 20,
+                  color: _selected.contains(id)
+                      ? AppColors.info
+                      : AppColors.textLight,
+                ),
+              ),
+            ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
