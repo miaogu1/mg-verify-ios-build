@@ -19,6 +19,7 @@ class CardImportPage extends StatefulWidget {
 class _CardImportPageState extends State<CardImportPage> {
   String _appId = '';
   String _appName = '未知应用';
+  bool _isAgent = false;
 
   bool _submitting = false;
   String _cardQuota = '0'; // 当前卡密额度（GET /center/details → data.card）
@@ -56,16 +57,20 @@ class _CardImportPageState extends State<CardImportPage> {
     _initialized = true;
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    _isAgent = args?['agent'] == true;
     final app = args?['app'];
     if (app is Map) {
       final map = app.cast<String, dynamic>();
       _appId = (map['id'] ?? map['appId'] ?? '').toString();
       _appName = (map['name'] ?? map['appName'] ?? '未知应用').toString();
+      if (_isAgent) {
+        _cardQuota = (map['money'] ?? map['balance'] ?? '0').toString();
+      }
     } else {
       _appId = (args?['appId'] ?? '').toString();
       _appName = (args?['appName'] ?? '未知应用').toString();
     }
-    _loadQuota();
+    if (!_isAgent) _loadQuota();
   }
 
   @override
@@ -131,12 +136,21 @@ class _CardImportPageState extends State<CardImportPage> {
         data['cardFromTime'] = _fmt(_cardFromTime!);
         data['cardEndTime'] = _fmt(_cardEndTime!);
       }
-      final res = await Api.importCards(data);
+      final Map<String, dynamic> res;
+      if (_isAgent) {
+        final agentData = Map<String, dynamic>.from(data);
+        agentData['cardFromTime'] = _doTimeOpen ? _fmt(_cardFromTime!) : '';
+        agentData['cardEndTime'] = _doTimeOpen ? _fmt(_cardEndTime!) : '';
+        agentData.remove('doTimeOpen');
+        res = await Api.agentSingleImport(agentData);
+      } else {
+        res = await Api.importCards(data);
+      }
       if (!mounted) return;
       if (res['code'] == 1) {
         showToast(res['msg']?.toString() ?? '导入成功', success: true);
         _cardsCtrl.clear();
-        _loadQuota();
+        if (!_isAgent) _loadQuota();
       } else {
         showToast(res['msg']?.toString() ?? '导入失败');
       }
@@ -208,13 +222,15 @@ class _CardImportPageState extends State<CardImportPage> {
               TextSpan(
                 style: const TextStyle(fontSize: 12, color: Color(0xFF389E0D)),
                 children: [
-                  const TextSpan(text: '您当前可用的卡密额度为 '),
+                  TextSpan(text: _isAgent ? '您当前应用代理余额为 ' : '您当前可用的卡密额度为 '),
                   TextSpan(
                     text: _cardQuota,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  const TextSpan(
-                    text: ' ，卡密额度不足将导致导入失败，导入失败不扣除卡密额度',
+                  TextSpan(
+                    text: _isAgent
+                        ? ' ，导入按卡密面额扣费，余额不足将导致导入失败，失败不扣除余额'
+                        : ' ，卡密额度不足将导致导入失败，导入失败不扣除卡密额度',
                   ),
                 ],
               ),

@@ -79,71 +79,40 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
     if (widget.fixedAppId == null || widget.fixedAppId!.isEmpty) {
       return _buildAppListPage();
     }
-    return DefaultTabController(
-      length: 2,
-      initialIndex: widget.initialTab.clamp(0, 1),
-      child: Scaffold(
-        backgroundColor: AppColors.pageBg,
-        appBar: const GlassNavBar(title: '会员应用'),
-        body: Stack(
-          children: [
-            const GlassBackground(),
-            Column(
-              children: [
-                if (widget.fixedAppId == null)
-                  AgentAppSelector(
-                    appType: '1',
-                    selectedAppId: _appId.isEmpty ? null : _appId,
-                    selectedAppName: _appName,
-                    onSelected: _onAppSelected,
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                    child: Row(
-                      children: [
-                        Icon(Icons.apps,
-                            size: 18, color: AppColors.primary),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(_appName,
-                              style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textMain)),
-                        ),
-                      ],
+    final isRecharge = widget.initialTab == 1;
+    return Scaffold(
+      backgroundColor: AppColors.pageBg,
+      appBar: GlassNavBar(title: isRecharge ? '充值码列表' : '注册码列表'),
+      body: Stack(
+        children: [
+          const GlassBackground(),
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Row(
+                  children: [
+                    Icon(Icons.apps, size: 18, color: AppColors.primary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(_appName,
+                          style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textMain)),
                     ),
-                  ),
-                GlassCard(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  padding: EdgeInsets.zero,
-                  radius: 12,
-                  shadow: false,
-                  child: TabBar(
-                    labelColor: AppColors.primary,
-                    unselectedLabelColor: AppColors.textSub,
-                    indicatorColor: AppColors.primary,
-                    labelStyle:
-                        const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                    tabs: const [
-                      Tab(text: '注册码'),
-                      Tab(text: '充值码'),
-                    ],
-                  ),
+                  ],
                 ),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      _MemberCodeList(type: 'register', appId: _appId),
-                      _MemberCodeList(type: 'recharge', appId: _appId),
-                    ],
-                  ),
+              ),
+              Expanded(
+                child: _MemberCodeList(
+                  type: isRecharge ? 'recharge' : 'register',
+                  appId: _appId,
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

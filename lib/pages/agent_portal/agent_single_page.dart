@@ -11,6 +11,7 @@ import '../../widgets/gradient_button.dart';
 import 'agent_common.dart';
 import 'agent_create_card_page.dart';
 import 'agent_export_dialog.dart';
+import '../cardConfig/card_import_page.dart';
 
 /// 代理端单码应用页（对应网页端 /agt/agent-single）
 /// 功能：选择应用 → 展示单码价格 → 卡密列表（触底分页）→
@@ -742,10 +743,19 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                                               ? null
                                               : () => Navigator.of(context)
                                                   .push(MaterialPageRoute(
-                                            builder: (_) => AgentSinglePage(
-                                              fixedAppId: id,
-                                              fixedAppName: name,
-                                              openImport: true,
+                                            builder: (_) =>
+                                                const CardImportPage(),
+                                            settings: RouteSettings(
+                                              arguments: {
+                                                'agent': true,
+                                                'app': {
+                                                  'id': int.tryParse(id) ?? id,
+                                                  'appId': id,
+                                                  'name': name,
+                                                  'type': 0,
+                                                  'money': app['money'] ?? '0',
+                                                },
+                                              },
                                             ),
                                           )),
                                           style: OutlinedButton.styleFrom(

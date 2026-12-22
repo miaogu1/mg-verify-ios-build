@@ -333,17 +333,47 @@ class _DockingHomePageState extends State<DockingHomePage> {
       if (result == null || result.files.isEmpty) return;
       final f = result.files.single;
       final name = f.name ?? '未命名.apk';
-      // 后缀硬校验：只允许 .apk
+      // 后缀校验：支持 .apk，也支持包含 APK 的 .zip 压缩包
       final dot = name.lastIndexOf('.');
       final fileExt = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
-      if (fileExt != 'apk') {
-        showToast('请选择 .apk 安装包，已拒绝：$name');
+      if (fileExt != 'apk' && fileExt != 'zip') {
+        showToast('请选择 .apk 或包含 APK 的 .zip 文件，已拒绝：$name');
         return;
       }
       final fp = f.path;
       if (fp == null || fp.isEmpty) {
-        showToast('无法获取 APK 文件路径，请重新选择');
+        showToast('无法获取文件路径，请重新选择');
         return;
+      }
+      if (fileExt == 'zip') {
+        try {
+          final bytes = await File(fp).readAsBytes();
+          final archive = ZipDecoder().decodeBytes(bytes);
+          ArchiveFile? target;
+          for (final item in archive) {
+            if (item.isFile && item.name.toLowerCase().endsWith('.apk')) {
+              target = item;
+              break;
+            }
+          }
+          if (target == null) {
+            showToast('压缩包内未找到 APK 文件');
+            return;
+          }
+          final out = File(
+              '${Directory.systemTemp.path}/inject_target_${DateTime.now().millisecondsSinceEpoch}.apk');
+          await out.writeAsBytes(target.content as List<int>, flush: true);
+          if (!mounted) return;
+          setState(() {
+            _apkPath = out.path;
+            _userCodeName = target!.name;
+          });
+          mdebug('已从 ZIP 提取目标 APK: ${target.name} path=${out.path}');
+          return;
+        } catch (e) {
+          showToast('无法读取 ZIP 内的 APK: $e');
+          return;
+        }
       }
       mdebug('选中目标 APK: $name path=$fp');
       if (!mounted) return;
@@ -1877,7 +1907,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
                     : (isH5
                         ? 'H5 模式无需代码文件，填写登录后跳转 URL 即可'
                         : (isApk
-                            ? '请选择要注入验证的目标 APK 安装包'
+                            ? '请选择要注入验证的目标 APK 安装包（支持含 APK 的 ZIP）'
                             : '请选择自己的源代码文件或压缩包'))),
             style: const TextStyle(fontSize: 12, color: AppColors.textLight),
           ),
@@ -1984,7 +2014,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
                                 ? (isIpa
                                     ? '请选择打包好的目标 IPA'
                                     : (isApk
-                                        ? '请选择要注入验证的目标 APK'
+                                        ? '请选择要注入验证的目标 APK（支持 ZIP）'
                                         : '请选择自己的源代码文件或压缩包'))
                                 : _userCodeName,
                             style: TextStyle(
