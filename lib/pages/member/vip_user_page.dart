@@ -7,6 +7,7 @@ import '../../widgets/card_time_sheet.dart';
 import '../../widgets/glass.dart';
 import 'vip_level_page.dart';
 import 'vip_sign_log_page.dart';
+import 'vip_user_detail_page.dart';
 
 /// 会员用户管理（对应 uni-app 的 vipUser.vue）
 class VipUserPage extends StatefulWidget {
@@ -1319,7 +1320,7 @@ class _VipUserPageState extends State<VipUserPage> {
                 ),
               ),
               TextButton(
-                onPressed: () => _showUserDetail(u),
+                onPressed: () => _openUserDetail(u),
                 style: TextButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   minimumSize: const Size(0, 36),
@@ -1407,6 +1408,19 @@ class _VipUserPageState extends State<VipUserPage> {
       }
     } catch (_) {
       // 已提示
+    }
+  }
+
+  Future<void> _openUserDetail(Map<String, dynamic> u) async {
+    final id = _uid(u);
+    if (id == null) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => VipUserDetailPage(userId: id, appId: _appId),
+      ),
+    );
+    if (mounted && changed == true) {
+      _load();
     }
   }
 
