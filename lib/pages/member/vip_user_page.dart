@@ -81,6 +81,10 @@ class _VipUserPageState extends State<VipUserPage> {
         'current': 1,
         'pagesSize': 20,
         'keyword': _keyword,
+        // 后端 isMember/isDisable 默认 0，会过滤掉有效会员和已禁用账号；
+        // 与网站默认筛选一致，3 表示全部。
+        'isMember': 3,
+        'isDisable': 3,
       });
       if (!mounted) return;
       final list = _extractList(res);

@@ -20,6 +20,7 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
   final List<Map<String, dynamic>> _list = [];
   bool _loading = false;
   bool _initialized = false;
+  int _total = 0;
 
   @override
   void didChangeDependencies() {
@@ -67,10 +68,26 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
         'pagesSize': 50,
       });
       if (!mounted) return;
+      final list = _extractList(res);
+      list.sort((a, b) => _str(
+              b,
+              'signTime',
+              _str(b, 'createTime',
+                  _str(b, 'sign_time', _str(b, 'time', ''))))
+          .compareTo(_str(
+              a,
+              'signTime',
+              _str(a, 'createTime',
+                  _str(a, 'sign_time', _str(a, 'time', ''))))));
+      final data = res['data'];
+      final total = data is Map
+          ? (int.tryParse('${data['total'] ?? 0}') ?? 0)
+          : 0;
       setState(() {
         _list
           ..clear()
-          ..addAll(_extractList(res));
+          ..addAll(list);
+        _total = total;
       });
     } catch (_) {
       // 接口层已提示，这里保持空列表
@@ -101,7 +118,17 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
                     )
                   : ListView(
                       padding: const EdgeInsets.all(16),
-                      children: _list.map(_card).toList(),
+                      children: [
+                        if (_total > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text('共 $_total 条签到记录',
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textLight)),
+                          ),
+                        ..._list.map(_card),
+                      ],
                     ),
         ),
       ],
@@ -115,7 +142,13 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
   }
 
   Widget _card(Map<String, dynamic> m) {
+    final nickname = _str(m, 'nickname', '').trim();
     final username = _str(m, 'username', _str(m, 'userName', '-'));
+    final displayName = nickname.isNotEmpty && nickname != '-'
+        ? nickname
+        : (username.isNotEmpty && username != '-' ? username : '未设置昵称');
+    final userId = _str(m, 'userId', _str(m, 'user_id', '-'));
+    final recordId = _str(m, 'id', '-');
     final signTime =
         _str(m, 'signTime', _str(m, 'createTime', _str(m, 'time', '-')));
     return GlassCard(
@@ -128,15 +161,53 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(username,
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: AppColors.primary.withOpacity(0.12),
+                      child: Text(
+                        displayName.substring(0, 1),
+                        style: TextStyle(
+                            fontSize: 14,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(displayName,
+                              style: const TextStyle(
+                                  fontSize: 15,
+                                  color: AppColors.textMain,
+                                  fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 2),
+                          Text('@$username',
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textLight)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text('会员编号：#$userId',
                     style: const TextStyle(
-                        fontSize: 15,
-                        color: AppColors.textMain,
-                        fontWeight: FontWeight.w600)),
+                        fontSize: 12, color: AppColors.textSub)),
                 const SizedBox(height: 4),
                 Text('签到时间：$signTime',
                     style: const TextStyle(
                         fontSize: 12, color: AppColors.textLight)),
+                if (recordId.isNotEmpty && recordId != '-') ...[
+                  const SizedBox(height: 4),
+                  Text('记录编号：$recordId',
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textLight)),
+                ],
               ],
             ),
           ),
