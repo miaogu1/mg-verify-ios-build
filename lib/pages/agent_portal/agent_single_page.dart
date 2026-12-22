@@ -19,10 +19,14 @@ class AgentSinglePage extends StatefulWidget {
     super.key,
     this.fixedAppId,
     this.fixedAppName,
+    this.openAdd = false,
+    this.openImport = false,
   });
 
   final String? fixedAppId;
   final String? fixedAppName;
+  final bool openAdd;
+  final bool openImport;
 
   @override
   State<AgentSinglePage> createState() => _AgentSinglePageState();
@@ -83,6 +87,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
         if (mounted) {
           _loadPrice();
           _loadCards(reset: true);
+          if (widget.openAdd) _showAddDialog();
+          if (widget.openImport) _showImportDialog();
         }
       });
     } else {
@@ -660,18 +666,73 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                                                         AgentSinglePage(
                                                       fixedAppId: id,
                                                       fixedAppName: name,
+                                                      openAdd: true,
                                                     ),
                                                   ),
                                                 );
                                               },
                                         style: FilledButton.styleFrom(
-                                          backgroundColor: AppColors.info,
+                                          backgroundColor: AppColors.primary,
                                           padding: const EdgeInsets.symmetric(
-                                              horizontal: 12, vertical: 9),
+                                              horizontal: 10, vertical: 9),
                                           minimumSize: const Size(0, 34),
                                         ),
-                                        child: const Text('卡密列表',
+                                        child: const Text('生成卡密',
                                             style: TextStyle(fontSize: 12)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Divider(height: 1),
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () => Navigator.of(context)
+                                                  .push(MaterialPageRoute(
+                                            builder: (_) => AgentSinglePage(
+                                              fixedAppId: id,
+                                              fixedAppName: name,
+                                            ),
+                                          )),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            foregroundColor: AppColors.info,
+                                            side: BorderSide(
+                                                color: AppColors.info
+                                                    .withOpacity(0.4)),
+                                          ),
+                                          child: const Text('卡密列表',
+                                              style: TextStyle(fontSize: 12)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () => Navigator.of(context)
+                                                  .push(MaterialPageRoute(
+                                            builder: (_) => AgentSinglePage(
+                                              fixedAppId: id,
+                                              fixedAppName: name,
+                                              openImport: true,
+                                            ),
+                                          )),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            foregroundColor: AppColors.primary,
+                                            side: BorderSide(
+                                                color: AppColors.primary
+                                                    .withOpacity(0.4)),
+                                          ),
+                                          child: const Text('导入卡密',
+                                              style: TextStyle(fontSize: 12)),
+                                        ),
                                       ),
                                     ],
                                   ),

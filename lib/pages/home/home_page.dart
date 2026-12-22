@@ -14,7 +14,6 @@ import '../../widgets/feedback_panel.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/remote_dialog.dart';
 import '../dev/docking_template_page.dart';
-import '../dev/data_screen_page.dart';
 import 'developer_message_page.dart';
 
 /// 首页（对应 uni-app 的 index.vue）
@@ -721,15 +720,18 @@ class _HomePageState extends State<HomePage> {
           },
         ),
       ),
-      // 数据大屏（站外 WebView）
+      // 数据大屏（打开开发者网站真实大屏，自动注入当前开发者 token）
       _GridItem(
         title: '数据大屏',
         icon: Icons.dashboard_customize,
         color: g[4],
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => const DataScreenPage(),
-          ),
+        onTap: () => Navigator.of(context).pushNamed(
+          '/webview',
+          arguments: {
+            'url': AppConstants.dataScreenUrl,
+            'title': '数据大屏',
+            'devToken': Storage.getString(AppConstants.tokenKey) ?? '',
+          },
         ),
       ),
     ];

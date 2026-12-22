@@ -232,6 +232,19 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                                           ],
                                         ),
                                       ),
+                                      FilledButton(
+                                        onPressed: id.isEmpty
+                                            ? null
+                                            : () => _openGenerate(id, name, 0),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 9),
+                                          minimumSize: const Size(0, 34),
+                                        ),
+                                        child: const Text('生成卡密',
+                                            style: TextStyle(fontSize: 12)),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -283,6 +296,24 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                       ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _openGenerate(String id, String name, int category) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const CardSettingsPage(),
+        settings: RouteSettings(arguments: {
+          'app': {
+            'id': int.tryParse(id) ?? id,
+            'appId': id,
+            'name': name,
+            'type': 1,
+          },
+          'agent': true,
+          'category': category,
+        }),
       ),
     );
   }

@@ -28,6 +28,9 @@ class _WebviewPageState extends State<WebviewPage> {
   bool _loading = true;
   bool _isPayment = false;
   String _payHost = '';
+  String _devToken = '';
+  bool _authInjected = false;
+  String _bootstrapUrl = '';
 
   static const _channel = MethodChannel('cookieweb_save');
 
@@ -163,7 +166,12 @@ class _WebviewPageState extends State<WebviewPage> {
     _url = (args?['url'] ?? '').toString();
     _title = (args?['title'] ?? '').toString();
     _isPayment = args?['isPayment'] == true;
+    _devToken = (args?['devToken'] ?? '').toString();
     _payHost = _hostOf(_url);
+    if (_devToken.isNotEmpty) {
+      final uri = Uri.tryParse(_url);
+      if (uri != null) _bootstrapUrl = '${uri.scheme}://${uri.authority}/';
+    }
     // 优先使用调用方传入的自定义 UA；支付页未指定时强制桌面 UA，
     // 杜绝易支付在手机 UA 下渲染「拉起 App」的手机版、出不了电脑端二维码。
     final customUA = (args?['userAgent'] as String?)?.trim() ?? '';
@@ -194,6 +202,17 @@ class _WebviewPageState extends State<WebviewPage> {
           onPageStarted: (_) => setState(() => _loading = true),
           onPageFinished: (_) {
             setState(() => _loading = false);
+            if (_devToken.isNotEmpty && !_authInjected) {
+              _authInjected = true;
+              final escaped = jsonEncode(_devToken);
+              _controller
+                  .runJavaScript('try { localStorage.setItem(\'devAccessToken\', $escaped); localStorage.setItem(\'token\', $escaped); } catch (e) {}')
+                  .then((_) {
+                if (mounted && _url.isNotEmpty) {
+                  _controller.loadRequest(Uri.parse(_url));
+                }
+              });
+            }
             if (_isPayment) {
               _controller.runJavaScript(_payPageJs);
             }
@@ -231,7 +250,8 @@ class _WebviewPageState extends State<WebviewPage> {
     }
 
     if (_url.isNotEmpty) {
-      _controller.loadRequest(Uri.parse(_url));
+      _controller.loadRequest(
+          Uri.parse(_bootstrapUrl.isNotEmpty ? _bootstrapUrl : _url));
     }
   }
 
