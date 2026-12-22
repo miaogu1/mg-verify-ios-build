@@ -15,7 +15,14 @@ import 'agent_create_card_page.dart';
 /// 功能：选择应用 → 展示单码价格 → 卡密列表（触底分页）→
 ///       添加卡密 / 导入自定义 / 批量操作（启用/禁用/解绑/增减时间/删除）
 class AgentSinglePage extends StatefulWidget {
-  const AgentSinglePage({super.key});
+  const AgentSinglePage({
+    super.key,
+    this.fixedAppId,
+    this.fixedAppName,
+  });
+
+  final String? fixedAppId;
+  final String? fixedAppName;
 
   @override
   State<AgentSinglePage> createState() => _AgentSinglePageState();
@@ -24,6 +31,8 @@ class AgentSinglePage extends StatefulWidget {
 class _AgentSinglePageState extends State<AgentSinglePage> {
   String _appId = '';
   String _appName = '';
+  List<Map<String, dynamic>> _agentApps = [];
+  bool _appsLoading = true;
 
   // 单码价格
   Map<String, dynamic> _price = {};
@@ -67,6 +76,38 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   @override
   void initState() {
     super.initState();
+    if (widget.fixedAppId != null && widget.fixedAppId!.isNotEmpty) {
+      _appId = widget.fixedAppId!;
+      _appName = widget.fixedAppName ?? '';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _loadPrice();
+          _loadCards(reset: true);
+        }
+      });
+    } else {
+      _loadAgentApps();
+    }
+  }
+
+  Future<void> _loadAgentApps() async {
+    setState(() => _appsLoading = true);
+    try {
+      final res = await Api.agentApps('0');
+      if (!mounted) return;
+      final list = res['data'] is List
+          ? (res['data'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+      setState(() {
+        _agentApps = list;
+        _appsLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _appsLoading = false);
+    }
   }
 
   @override
@@ -417,6 +458,9 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.fixedAppId == null || widget.fixedAppId!.isEmpty) {
+      return _buildAppListPage();
+    }
     return Scaffold(
       backgroundColor: AppColors.pageBg,
       appBar: const GlassNavBar(title: '单码应用'),
@@ -425,12 +469,30 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
           const GlassBackground(),
           Column(
             children: [
-              AgentAppSelector(
-                appType: '0',
-                selectedAppId: _appId.isEmpty ? null : _appId,
-                selectedAppName: _appName,
-                onSelected: _onAppSelected,
-              ),
+              if (widget.fixedAppId == null)
+                AgentAppSelector(
+                  appType: '0',
+                  selectedAppId: _appId.isEmpty ? null : _appId,
+                  selectedAppName: _appName,
+                  onSelected: _onAppSelected,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: Row(
+                    children: [
+                      Icon(Icons.apps, size: 18, color: AppColors.primary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(_appName,
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textMain)),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(child: _buildList()),
               // 批量操作条/底部操作栏固定在页面底部
               Padding(
@@ -500,6 +562,139 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
           ],
         ],
       ),
+    );
+  }
+
+  /// 代理端单码应用卡片列表：点击「卡密列表」进入该应用的卡密列表页
+  Widget _buildAppListPage() {
+    return Scaffold(
+      backgroundColor: AppColors.pageBg,
+      appBar: const GlassNavBar(title: '单码应用'),
+      body: Stack(
+        children: [
+          const GlassBackground(),
+          RefreshIndicator(
+            onRefresh: _loadAgentApps,
+            child: _appsLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _agentApps.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          SizedBox(height: 160),
+                          Center(
+                            child: Text('暂无单码应用',
+                                style: TextStyle(color: AppColors.textLight)),
+                          ),
+                        ],
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        itemCount: _agentApps.length,
+                        itemBuilder: (context, index) {
+                          final app = _agentApps[index];
+                          final id = '${app['appId'] ?? app['id'] ?? ''}';
+                          final name =
+                              '${app['appName'] ?? app['name'] ?? '未命名'}';
+                          return GlassCard(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: EdgeInsets.zero,
+                            radius: 14,
+                            child: Column(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.info
+                                              .withOpacity(0.10),
+                                          borderRadius:
+                                              BorderRadius.circular(11),
+                                        ),
+                                        child: const Icon(Icons.apps,
+                                            color: AppColors.info, size: 24),
+                                      ),
+                                      const SizedBox(width: 11),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(name,
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight:
+                                                        FontWeight.bold,
+                                                    color:
+                                                        AppColors.textMain)),
+                                            const SizedBox(height: 5),
+                                            Row(
+                                              children: [
+                                                _tag('单码应用',
+                                                    AppColors.info),
+                                                const SizedBox(width: 5),
+                                                _tag(
+                                                    '${app['isDisable'] == 1 ? '停用' : '正常'}',
+                                                    app['isDisable'] == 1
+                                                        ? AppColors.warning
+                                                        : AppColors.success),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      FilledButton(
+                                        onPressed: id.isEmpty
+                                            ? null
+                                            : () {
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        AgentSinglePage(
+                                                      fixedAppId: id,
+                                                      fixedAppName: name,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AppColors.info,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 9),
+                                          minimumSize: const Size(0, 34),
+                                        ),
+                                        child: const Text('卡密列表',
+                                            style: TextStyle(fontSize: 12)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tag(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 10, color: color)),
     );
   }
 

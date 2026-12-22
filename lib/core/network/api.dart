@@ -694,6 +694,12 @@ class Api {
   static Future<Map<String, dynamic>> getCardList(Map<String, dynamic> data) =>
       _client.request(url: '/single', method: 'GET', data: data);
 
+  /// 开发者数据大屏（GET /app/card-big-screen）
+  static Future<Map<String, dynamic>> getCardBigScreen(
+          Map<String, dynamic> data) =>
+      _client.request(
+          url: '/app/card-big-screen', method: 'GET', data: data);
+
   /// 导出单码卡密（role=other 仅代理生成的卡，服务端按 create_role=1 精确筛选）
   static Future<Map<String, dynamic>> getSingleExport(
           Map<String, dynamic> data) =>

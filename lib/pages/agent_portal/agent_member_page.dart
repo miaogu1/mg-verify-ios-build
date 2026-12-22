@@ -9,11 +9,21 @@ import '../../widgets/glass.dart';
 import '../../widgets/generated_cards_dialog.dart';
 import '../../widgets/gradient_button.dart';
 import 'agent_common.dart';
+import '../cardConfig/card_settings_page.dart';
 
 /// 代理端会员应用页（对应网页端 /agt/agent-member）
 /// 两个 Tab：注册码 / 充值码，各自支持分页列表、添加、批量启用/禁用/删除
 class AgentMemberPage extends StatefulWidget {
-  const AgentMemberPage({super.key});
+  const AgentMemberPage({
+    super.key,
+    this.fixedAppId,
+    this.fixedAppName,
+    this.initialTab = 0,
+  });
+
+  final String? fixedAppId;
+  final String? fixedAppName;
+  final int initialTab;
 
   @override
   State<AgentMemberPage> createState() => _AgentMemberPageState();
@@ -22,6 +32,39 @@ class AgentMemberPage extends StatefulWidget {
 class _AgentMemberPageState extends State<AgentMemberPage> {
   String _appId = '';
   String _appName = '';
+  List<Map<String, dynamic>> _agentApps = [];
+  bool _appsLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fixedAppId != null && widget.fixedAppId!.isNotEmpty) {
+      _appId = widget.fixedAppId!;
+      _appName = widget.fixedAppName ?? '';
+    } else {
+      _loadAgentApps();
+    }
+  }
+
+  Future<void> _loadAgentApps() async {
+    setState(() => _appsLoading = true);
+    try {
+      final res = await Api.agentApps('1');
+      if (!mounted) return;
+      final list = res['data'] is List
+          ? (res['data'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+      setState(() {
+        _agentApps = list;
+        _appsLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _appsLoading = false);
+    }
+  }
 
   void _onAppSelected(String? id, String name) {
     setState(() {
@@ -32,8 +75,12 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.fixedAppId == null || widget.fixedAppId!.isEmpty) {
+      return _buildAppListPage();
+    }
     return DefaultTabController(
       length: 2,
+      initialIndex: widget.initialTab.clamp(0, 1),
       child: Scaffold(
         backgroundColor: AppColors.pageBg,
         appBar: const GlassNavBar(title: '会员应用'),
@@ -42,12 +89,31 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
             const GlassBackground(),
             Column(
               children: [
-                AgentAppSelector(
-                  appType: '1',
-                  selectedAppId: _appId.isEmpty ? null : _appId,
-                  selectedAppName: _appName,
-                  onSelected: _onAppSelected,
-                ),
+                if (widget.fixedAppId == null)
+                  AgentAppSelector(
+                    appType: '1',
+                    selectedAppId: _appId.isEmpty ? null : _appId,
+                    selectedAppName: _appName,
+                    onSelected: _onAppSelected,
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                    child: Row(
+                      children: [
+                        Icon(Icons.apps,
+                            size: 18, color: AppColors.primary),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(_appName,
+                              style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textMain)),
+                        ),
+                      ],
+                    ),
+                  ),
                 GlassCard(
                   margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   padding: EdgeInsets.zero,
@@ -78,6 +144,169 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
           ],
         ),
       ),
+    );
+  }
+
+  /// 代理端会员应用卡片列表：点击注册码/充值码进入对应卡密列表。
+  Widget _buildAppListPage() {
+    return Scaffold(
+      backgroundColor: AppColors.pageBg,
+      appBar: const GlassNavBar(title: '会员应用'),
+      body: Stack(
+        children: [
+          const GlassBackground(),
+          RefreshIndicator(
+            onRefresh: _loadAgentApps,
+            child: _appsLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _agentApps.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          SizedBox(height: 160),
+                          Center(
+                            child: Text('暂无会员应用',
+                                style: TextStyle(color: AppColors.textLight)),
+                          ),
+                        ],
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        itemCount: _agentApps.length,
+                        itemBuilder: (context, index) {
+                          final app = _agentApps[index];
+                          final id = '${app['appId'] ?? app['id'] ?? ''}';
+                          final name =
+                              '${app['appName'] ?? app['name'] ?? '未命名'}';
+                          return GlassCard(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: EdgeInsets.zero,
+                            radius: 14,
+                            child: Column(
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.purple
+                                              .withOpacity(0.10),
+                                          borderRadius:
+                                              BorderRadius.circular(11),
+                                        ),
+                                        child: const Icon(Icons.workspace_premium,
+                                            color: AppColors.purple, size: 24),
+                                      ),
+                                      const SizedBox(width: 11),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(name,
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight:
+                                                        FontWeight.bold,
+                                                    color:
+                                                        AppColors.textMain)),
+                                            const SizedBox(height: 5),
+                                            Row(
+                                              children: [
+                                                _mTag('会员应用',
+                                                    AppColors.purple),
+                                                const SizedBox(width: 5),
+                                                _mTag(
+                                                    '${app['isDisable'] == 1 ? '停用' : '正常'}',
+                                                    app['isDisable'] == 1
+                                                        ? AppColors.warning
+                                                        : AppColors.success),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Divider(height: 1),
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () =>
+                                                  _openMemberList(id, name, 0),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            foregroundColor:
+                                                AppColors.purple,
+                                            side: BorderSide(
+                                                color: AppColors.purple
+                                                    .withOpacity(0.4)),
+                                          ),
+                                          child: const Text('注册码列表',
+                                              style: TextStyle(fontSize: 12)),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: FilledButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () =>
+                                                  _openMemberList(id, name, 1),
+                                          style: FilledButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            backgroundColor: AppColors.purple,
+                                          ),
+                                          child: const Text('充值码列表',
+                                              style: TextStyle(fontSize: 12)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openMemberList(String id, String name, int tab) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AgentMemberPage(
+          fixedAppId: id,
+          fixedAppName: name,
+          initialTab: tab,
+        ),
+      ),
+    );
+  }
+
+  Widget _mTag(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 10, color: color)),
     );
   }
 }
@@ -363,41 +592,23 @@ class _MemberCodeListState extends State<_MemberCodeList> {
       showToast('请先选择应用');
       return;
     }
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) =>
-          _AddCodeDialog(
-              title: _isRegister ? '添加注册码' : '添加充值码',
-              isRegister: _isRegister),
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const CardSettingsPage(),
+        settings: RouteSettings(arguments: {
+          'app': {
+            'id': int.tryParse(widget.appId) ?? widget.appId,
+            'appId': widget.appId,
+            'name': '会员应用',
+            'type': 1,
+          },
+          'agent': true,
+          'category': _isRegister ? 1 : 0,
+        }),
+      ),
     );
-    if (result == null || !mounted) return;
-    try {
-      final body = {
-        'appId': int.parse(widget.appId),
-        'keyComposition': result['keyComposition'],
-        'keyLength': result['keyLength'],
-        'keyCount': result['keyCount'],
-        'keyPrefixStatus':
-            ((result['keyPrefix'] ?? '').toString().isNotEmpty ||
-                    (result['keySuffix'] ?? '').toString().isNotEmpty)
-                ? 1
-                : 0,
-        'keyPrefix': result['keyPrefix'] ?? '',
-        'keySuffix': result['keySuffix'] ?? '',
-        if (_isRegister) 'keyType': 0,
-        if (_isRegister) 'keyUnit': 1,
-        if (!_isRegister) 'keyType': result['keyType'],
-        if (!_isRegister) 'keyUnit': 1,
-      };
-      final response = _isRegister
-          ? await Api.agentRegisterCreate(body)
-          : await Api.agentRechargeCreate(body);
-      if (!mounted) return;
-      _load(reset: true);
-      await showGeneratedCardsDialog(context, response['data']);
-    } catch (_) {
-      showToast('添加失败');
-    }
+    if (!mounted) return;
+    _load(reset: true);
   }
 
   // ========== 批量操作 ==========

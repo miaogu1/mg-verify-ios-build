@@ -14,6 +14,7 @@ import '../../widgets/feedback_panel.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/remote_dialog.dart';
 import '../dev/docking_template_page.dart';
+import '../dev/data_screen_page.dart';
 import 'developer_message_page.dart';
 
 /// 首页（对应 uni-app 的 index.vue）
@@ -725,12 +726,10 @@ class _HomePageState extends State<HomePage> {
         title: '数据大屏',
         icon: Icons.dashboard_customize,
         color: g[4],
-        onTap: () => Navigator.of(context).pushNamed(
-          '/webview',
-          arguments: {
-            'url': AppConstants.dataScreenUrl,
-            'title': '数据大屏',
-          },
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => const DataScreenPage(),
+          ),
         ),
       ),
     ];

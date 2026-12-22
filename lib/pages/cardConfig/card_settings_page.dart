@@ -20,6 +20,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
   String _appId = '';
   String _appName = '未知应用';
   int _appType = 0; // 0 单码应用, 1 会员应用
+  bool _isAgent = false;
 
   bool _generating = false;
   bool _showResult = false;
@@ -64,6 +65,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
     super.initState();
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    _isAgent = args?['agent'] == true;
     final app = args?['app'];
     if (app is Map) {
       final map = app.cast<String, dynamic>();
@@ -79,6 +81,9 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
           ? (args?['appType'] ?? 0) as int
           : int.tryParse((args?['appType'] ?? 0).toString()) ?? 0;
     }
+    if (_isAgent) _appType = 1;
+    final category = int.tryParse('${args?['category'] ?? 0}') ?? 0;
+    _cardCategory = category.clamp(0, 1);
   }
 
   @override
@@ -105,7 +110,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
     }
 
     final formData = <String, dynamic>{
-      'appId': _appId,
+      'appId': _isAgent ? (int.tryParse(_appId) ?? _appId) : _appId,
       'keyComposition': _keyComposition,
       'keyCount': keyCount,
       'keyLength': _keyLength,
@@ -116,6 +121,10 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
     };
     if (_isMemberRegister) {
       // 注册码接口只保存编码规则/长度/数量/前缀后缀/备注，无卡密类型与绑定设备字段
+      if (_isAgent) {
+        formData['keyType'] = 0;
+        formData['keyUnit'] = 1;
+      }
     } else if (_isMemberRecharge) {
       // 会员充值码后端只存 keyType，不保存备注和单位倍率
       formData['keyUnit'] = '1';
@@ -129,11 +138,15 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
 
     setState(() => _generating = true);
     try {
-      final res = _isMember
+      final res = _isAgent
           ? (_isMemberRegister
-              ? await Api.generateVipRegisters(formData)
-              : await Api.generateVipCards(formData))
-          : await Api.generateCards(formData);
+              ? await Api.agentRegisterCreate(formData)
+              : await Api.agentRechargeCreate(formData))
+          : _isMember
+              ? (_isMemberRegister
+                  ? await Api.generateVipRegisters(formData)
+                  : await Api.generateVipCards(formData))
+              : await Api.generateCards(formData);
       if (res['code'] == 1) {
         final data = res['data'];
         if (data is List) {
