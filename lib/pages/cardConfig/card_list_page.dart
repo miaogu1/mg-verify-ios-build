@@ -22,6 +22,7 @@ class _CardListPageState extends State<CardListPage> {
   String _appId = '';
   String _appName = '未知应用';
   int _appType = 0; // 0: 单码应用, 1: 会员应用
+  int _memberCardType = 0; // 会员应用: 0=注册码, 1=充值码
 
   List<Map<String, dynamic>> _cardList = [];
   bool _loading = false;
@@ -254,9 +255,16 @@ class _CardListPageState extends State<CardListPage> {
       Map<String, dynamic> res;
       if (_appType == 1) {
         // 会员应用
-        searchData['isUsed'] = 3;
-        searchData['isDisable'] = 3;
-        res = await Api.getVipCardList(searchData);
+        if (_memberCardType == 0) {
+          // 注册码接口的 isDisable 用 -1 表示全部
+          searchData['isUsed'] = 3;
+          searchData['isDisable'] = -1;
+          res = await Api.getVipRegisterList(searchData);
+        } else {
+          searchData['isUsed'] = 3;
+          searchData['isDisable'] = 3;
+          res = await Api.getVipCardList(searchData);
+        }
       } else {
         // 单码应用
         searchData['cardDisable'] = 3;
@@ -545,7 +553,11 @@ class _CardListPageState extends State<CardListPage> {
     if (confirmed != true || !mounted) return;
     try {
       if (_appType == 1) {
-        await Api.deleteVipCards(_appId, [cardId]);
+        if (_memberCardType == 0) {
+          await Api.deleteVipRegisters(_appId, [cardId]);
+        } else {
+          await Api.deleteVipCards(_appId, [cardId]);
+        }
       } else {
         await Api.deleteCards(_appId, [cardId]);
       }
@@ -761,7 +773,11 @@ class _CardListPageState extends State<CardListPage> {
     }
     try {
       if (_appType == 1) {
-        await Api.deleteVipCards(_appId, _selectedCardIds);
+        if (_memberCardType == 0) {
+          await Api.deleteVipRegisters(_appId, _selectedCardIds);
+        } else {
+          await Api.deleteVipCards(_appId, _selectedCardIds);
+        }
       } else {
         await Api.deleteCards(_appId, _selectedCardIds);
       }
@@ -802,11 +818,16 @@ class _CardListPageState extends State<CardListPage> {
     }
     try {
       if (_appType == 1) {
-        await Api.toggleVipCardsStatus({
+        final data = {
           'appId': _appId,
           'ids': _selectedCardIds,
           'status': status,
-        });
+        };
+        if (_memberCardType == 0) {
+          await Api.toggleVipRegistersStatus(data);
+        } else {
+          await Api.toggleVipCardsStatus(data);
+        }
       } else {
         await Api.toggleCardsStatus({
           'appId': _appId,
@@ -1017,6 +1038,7 @@ class _CardListPageState extends State<CardListPage> {
           Column(
             children: [
               _buildSearchBar(),
+              if (_appType == 1) _buildMemberTypeBar(),
               _buildTopActionBar(),
               if (_cardList.isNotEmpty) _buildSelectToolbar(),
               Expanded(child: _buildCardList()),
@@ -1118,6 +1140,40 @@ class _CardListPageState extends State<CardListPage> {
   }
 
   /// 搜索栏
+  Widget _buildMemberTypeBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: SegmentedButton<int>(
+        segments: const [
+          ButtonSegment(value: 0, label: Text('注册码')),
+          ButtonSegment(value: 1, label: Text('充值码')),
+        ],
+        selected: {_memberCardType},
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+        ),
+        onSelectionChanged: (s) {
+          final value = s.first;
+          if (value == _memberCardType) return;
+          setState(() {
+            _memberCardType = value;
+            _searchField = 'card';
+            _searchCtrl.clear();
+            _searchKeyword = '';
+            _current = 1;
+            _cardList = [];
+            _total = 0;
+            _totalPages = 0;
+            _selectedCardIds.clear();
+          });
+          _loadCardList();
+        },
+      ),
+    );
+  }
+
   Widget _buildSearchBar() {
     return Container(
       color: Colors.white,
@@ -1139,8 +1195,11 @@ class _CardListPageState extends State<CardListPage> {
                     fontSize: 13, color: AppColors.textMain),
                 items: [
                   const DropdownMenuItem(value: 'card', child: Text('卡号')),
-                  const DropdownMenuItem(value: 'remark', child: Text('备注')),
-                  const DropdownMenuItem(value: 'agent', child: Text('代理')),
+                  if (_appType == 0 || _memberCardType == 1) ...[
+                    const DropdownMenuItem(
+                        value: 'remark', child: Text('备注')),
+                    const DropdownMenuItem(value: 'agent', child: Text('代理')),
+                  ],
                   if (_appType == 0)
                     const DropdownMenuItem(value: 'online', child: Text('在线')),
                 ],

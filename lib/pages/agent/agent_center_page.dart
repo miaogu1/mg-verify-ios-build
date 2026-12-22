@@ -18,6 +18,9 @@ String respMsg(Map<String, dynamic> res, String fallback) {
   return m;
 }
 
+/// 代理中心“全部应用”的虚拟应用 ID（仅在应用类型“全部”时提供）
+const String kAllAppsId = '__all__';
+
 /// 代理中心主页面
 /// 入口：首页「代理管理」
 /// 包含：代理列表 / 分组管理 / 申请审核 / 代理默认规则
@@ -37,17 +40,25 @@ class _AgentCenterPageState extends State<AgentCenterPage>
   String? _selectedAppId;
   String _selectedAppName = '';
   int _selectedAppType = 0;
+  int _tabIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(_onTabChanged);
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _onTabChanged() {
+    if (_tabController.index == _tabIndex) return;
+    setState(() => _tabIndex = _tabController.index);
   }
 
   /// 应用被选中（子组件回调）
@@ -97,7 +108,7 @@ class _AgentCenterPageState extends State<AgentCenterPage>
                   selectedAppId: _selectedAppId,
                   selectedAppName: _selectedAppName,
                 ),
-                AgentGroupTab(),
+                AgentGroupTab(active: _tabIndex == 1),
                 AgentApplyTab(
                   selectedAppId: _selectedAppId,
                 ),
@@ -163,6 +174,7 @@ class _AppSelectorState extends State<_AppSelector> {
   }
 
   String _nameOf(String id) {
+    if (id == kAllAppsId) return '全部应用';
     for (final e in _filtered) {
       if ((e['id'] ?? '').toString() == id) {
         return (e['name'] ?? '').toString();
@@ -172,6 +184,7 @@ class _AppSelectorState extends State<_AppSelector> {
   }
 
   int _typeOf(String id) {
+    if (id == kAllAppsId) return -1;
     for (final e in _filtered) {
       if ((e['id'] ?? '').toString() == id) {
         return int.tryParse('${e['type'] ?? 0}') ?? 0;
@@ -196,8 +209,10 @@ class _AppSelectorState extends State<_AppSelector> {
           _applyFilter();
           // 当前选中项在切换后不存在时，自动回退到可选项第一条
           if (_chosen == null ||
-              !_filtered.any(
-                  (e) => (e['id'] ?? '').toString() == _chosen)) {
+              (_chosen == kAllAppsId && widget.appType != '2') ||
+              (_chosen != kAllAppsId &&
+                  !_filtered.any(
+                      (e) => (e['id'] ?? '').toString() == _chosen))) {
             _chosen = _filtered.isNotEmpty
                 ? (_filtered.first['id'] ?? '').toString()
                 : null;
@@ -286,15 +301,20 @@ class _AppSelectorState extends State<_AppSelector> {
             prefixIcon: Icon(Icons.apps),
             isDense: true,
           ),
-          items: _filtered
-              .map((e) => DropdownMenuItem(
-                    value: (e['id'] ?? '').toString(),
-                    child: Text(
-                      (e['name'] ?? '').toString(),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ))
-              .toList(),
+          items: [
+            if (widget.appType == '2')
+              const DropdownMenuItem(
+                value: kAllAppsId,
+                child: Text('全部应用'),
+              ),
+            ..._filtered.map((e) => DropdownMenuItem(
+                  value: (e['id'] ?? '').toString(),
+                  child: Text(
+                    (e['name'] ?? '').toString(),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )),
+          ],
           onChanged: (v) {
             if (v == null) return;
             setState(() {
@@ -370,6 +390,10 @@ class _AgentListTabState extends State<AgentListTab> {
 
   Future<void> _load() async {
     if (_appId == null) return;
+    if (_appId == kAllAppsId) {
+      await _loadAllApps();
+      return;
+    }
     setState(() => _loading = true);
     try {
       // 服务端该接口全量返回（agentName/agentUsername 参数无效），搜索由本地过滤
@@ -398,6 +422,47 @@ class _AgentListTabState extends State<AgentListTab> {
       }
     } catch (_) {
       showToast('代理列表加载失败');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// “全部应用”模式：逐个应用拉取代理并合并展示（接口按应用维度授权）
+  Future<void> _loadAllApps() async {
+    setState(() => _loading = true);
+    try {
+      final appsRes = await Api.getAgentApps(widget.appType);
+      if (appsRes['code'] != 1 || appsRes['data'] is! List) {
+        showToast(respMsg(appsRes, '应用加载失败'));
+        return;
+      }
+      final apps = (appsRes['data'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      final merged = <Map<String, dynamic>>[];
+      for (final app in apps) {
+        final appId = (app['id'] ?? '').toString();
+        if (appId.isEmpty) continue;
+        final res = await Api.getAgentList({'appId': appId, 'agentId': 0});
+        if (res['code'] != 1 || res['data'] is! Map) continue;
+        final data = (res['data'] as Map).cast<String, dynamic>();
+        final list = data['data'] is List ? data['data'] as List : const [];
+        for (final e in list.whereType<Map>()) {
+          final row = Map<String, dynamic>.from(e);
+          row['appId'] = appId;
+          row['appName'] = (app['name'] ?? '').toString();
+          merged.add(row);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _agentKey = '';
+        _allAgents = merged;
+        _applyAgentFilter();
+      });
+    } catch (_) {
+      if (mounted) showToast('代理列表加载失败');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -596,6 +661,7 @@ class _AgentListTabState extends State<AgentListTab> {
     final disabled = (agent['isDisable'] ?? 0).toString() == '1';
     final id = (agent['id'] ?? '').toString();
     final agentId = (agent['agentId'] ?? '').toString();
+    final appId = (agent['appId'] ?? widget.selectedAppId ?? '').toString();
 
     return GlassCard(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -646,6 +712,13 @@ class _AgentListTabState extends State<AgentListTab> {
               ),
             ],
           ),
+          if (widget.selectedAppId == kAllAppsId) ...[
+            const SizedBox(height: 4),
+            Text(
+              '应用：${agent['appName'] ?? appId}',
+              style: const TextStyle(fontSize: 13, color: AppColors.info),
+            ),
+          ],
           const SizedBox(height: 8),
           Text('代理账户：${(agent['agentUsername'] ?? '').toString()}',
               style: const TextStyle(fontSize: 13, color: AppColors.textSub)),
@@ -674,11 +747,11 @@ class _AgentListTabState extends State<AgentListTab> {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               _opBtn('充值', Icons.add_circle_outline, () =>
-                  _openRecharge(agentId, id)),
+                  _openRecharge(agentId, id, appId)),
               _opBtn('权限', Icons.admin_panel_settings_outlined, () =>
                   _openAuth(agent)),
               _opBtn('专属价格', Icons.price_change_outlined, () =>
-                  _openPrivatePrice(agentId)),
+                  _openPrivatePrice(agentId, appId)),
               _opBtn('删除', Icons.delete_outline, () => _deleteAgent(id)),
             ],
           ),
@@ -718,7 +791,7 @@ class _AgentListTabState extends State<AgentListTab> {
 
   // ---- 操作对话框 ----
 
-  void _openRecharge(String agentId, String id) {
+  void _openRecharge(String agentId, String id, String appId) {
     final ctrl = TextEditingController();
     showDialog(
       context: context,
@@ -752,7 +825,7 @@ class _AgentListTabState extends State<AgentListTab> {
                 return;
               }
               final res =
-                  await Api.rechargeAgent(agentId, _appId!, money);
+                  await Api.rechargeAgent(agentId, appId, money);
               if (res['code'] == 1) {
                 Navigator.pop(ctx);
                 showToast(respMsg(res, '充值成功'), success: true);
@@ -770,8 +843,9 @@ class _AgentListTabState extends State<AgentListTab> {
 
   void _openAuth(Map<String, dynamic> agent) {
     final agentId = (agent['agentId'] ?? '').toString();
+    final appId = (agent['appId'] ?? _appId ?? '').toString();
     final data = {
-      'appId': _appId,
+      'appId': appId,
       'agentId': agentId,
       'hasUnbind': agent['hasUnbind'],
       'hasDoTime': agent['hasDoTime'] ?? 0,
@@ -838,12 +912,12 @@ class _AgentListTabState extends State<AgentListTab> {
     );
   }
 
-  void _openPrivatePrice(String agentId) {
+  void _openPrivatePrice(String agentId, String appId) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => _PrivatePriceSheet(
-        appId: _appId!,
+        appId: appId,
         agentId: agentId,
         onChanged: () {
           Navigator.pop(ctx);
@@ -1020,7 +1094,9 @@ class _PrivatePriceSheetState extends State<_PrivatePriceSheet> {
 /// 分组管理 Tab
 /// ====================================================================
 class AgentGroupTab extends StatefulWidget {
-  const AgentGroupTab({super.key});
+  const AgentGroupTab({super.key, this.active = true});
+
+  final bool active;
 
   @override
   State<AgentGroupTab> createState() => _AgentGroupTabState();
@@ -1034,7 +1110,13 @@ class _AgentGroupTabState extends State<AgentGroupTab> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.active) _load();
+  }
+
+  @override
+  void didUpdateWidget(AgentGroupTab old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _load();
   }
 
   Future<void> _load() async {
@@ -1372,9 +1454,12 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
   @override
   void initState() {
     super.initState();
-    if (widget.selectedAppId != null) _load();
+    if (widget.selectedAppId != null &&
+        widget.selectedAppId != kAllAppsId) _load();
     _timer = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (mounted && widget.selectedAppId != null) {
+      if (mounted &&
+          widget.selectedAppId != null &&
+          widget.selectedAppId != kAllAppsId) {
         _load(silent: true);
       }
     });
@@ -1395,7 +1480,8 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
   }
 
   Future<void> _load({bool silent = false}) async {
-    if (widget.selectedAppId == null) return;
+    if (widget.selectedAppId == null ||
+        widget.selectedAppId == kAllAppsId) return;
     if (!silent) setState(() => _loading = true);
     try {
       final res = await Api.getAgentApplyList(
@@ -1454,7 +1540,8 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.selectedAppId == null) {
+    if (widget.selectedAppId == null ||
+        widget.selectedAppId == kAllAppsId) {
       return const Center(
           child: Text('请先选择应用',
               style: TextStyle(color: AppColors.textLight)));
@@ -1608,7 +1695,8 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
   void initState() {
     super.initState();
     // 若进入本 Tab 前应用已被选中（例如从其他 Tab 切回时已选好），立即加载
-    if (widget.selectedAppId != null) {
+    if (widget.selectedAppId != null &&
+        widget.selectedAppId != kAllAppsId) {
       _load();
     }
     // 一级代理及以上需预判依赖是否可用，避免切换到该等级时误报“请重试”
@@ -1675,7 +1763,8 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
   }
 
   Future<void> _load() async {
-    if (widget.selectedAppId == null) return;
+    if (widget.selectedAppId == null ||
+        widget.selectedAppId == kAllAppsId) return;
     setState(() => _loading = true);
     // 先回显本地缓存，保证切换等级、重新进入时已保存的数据不被重置；
     // 后端返回成功后再以真实数据覆盖并刷新缓存。
@@ -1720,8 +1809,9 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
   }
 
   Future<void> _save() async {
-    if (widget.selectedAppId == null) {
-      showToast('请选择应用');
+    if (widget.selectedAppId == null ||
+        widget.selectedAppId == kAllAppsId) {
+      showToast('请选择具体应用');
       return;
     }
     final data = <String, dynamic>{
@@ -1748,7 +1838,8 @@ class _AgentRuleTabState extends State<AgentRuleTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.selectedAppId == null) {
+    if (widget.selectedAppId == null ||
+        widget.selectedAppId == kAllAppsId) {
       return const Center(
           child: Text('请先选择应用',
               style: TextStyle(color: AppColors.textLight)));

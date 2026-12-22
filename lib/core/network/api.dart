@@ -696,6 +696,29 @@ class Api {
           Map<String, dynamic> data) =>
       _client.request(url: '/recharge', method: 'GET', data: data);
 
+  /// 获取会员应用注册码列表（GET /register）
+  static Future<Map<String, dynamic>> getVipRegisterList(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/register', method: 'GET', data: data);
+
+  /// 生成会员注册码（POST /register）
+  static Future<Map<String, dynamic>> generateVipRegisters(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/register', method: 'POST', data: data);
+
+  /// 批量删除会员注册码（DELETE /register）
+  static Future<Map<String, dynamic>> deleteVipRegisters(
+          String appId, List<dynamic> ids) =>
+      _client.request(
+        url: '/register?appId=$appId&ids=${ids.join(',')}',
+        method: 'DELETE',
+      );
+
+  /// 批量切换会员注册码状态（PUT /register）
+  static Future<Map<String, dynamic>> toggleVipRegistersStatus(
+          Map<String, dynamic> data) =>
+      _client.request(url: '/register', method: 'PUT', data: data);
+
   /// 下线卡密
   static Future<Map<String, dynamic>> logoutCard(String appId, String cardId) =>
       _client.request(url: '/center/logout/$appId/$cardId', method: 'DELETE');
