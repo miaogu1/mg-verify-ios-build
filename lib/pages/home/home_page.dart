@@ -12,7 +12,6 @@ import '../../services/remote_update_service.dart';
 import '../../widgets/activation_chart.dart';
 import '../../widgets/feedback_panel.dart';
 import '../../widgets/glass.dart';
-import '../demo/liquid_glass_demo_page.dart';
 import '../../widgets/remote_dialog.dart';
 import '../dev/docking_template_page.dart';
 import 'developer_message_page.dart';
@@ -708,15 +707,30 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-      // 液态玻璃真·折射效果演示（GPU shader，Impeller）
+      // 接口文档（站外文档，WebView 打开）
       _GridItem(
-        title: '玻璃特效',
-        icon: Icons.blur_on,
+        title: '接口文档',
+        icon: Icons.menu_book,
         color: g[3],
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => const LiquidGlassDemoPage(),
-          ),
+        onTap: () => Navigator.of(context).pushNamed(
+          '/webview',
+          arguments: {
+            'url': AppConstants.apiDocUrl,
+            'title': '接口文档',
+          },
+        ),
+      ),
+      // 数据大屏（站外 WebView）
+      _GridItem(
+        title: '数据大屏',
+        icon: Icons.dashboard_customize,
+        color: g[4],
+        onTap: () => Navigator.of(context).pushNamed(
+          '/webview',
+          arguments: {
+            'url': AppConstants.dataScreenUrl,
+            'title': '数据大屏',
+          },
         ),
       ),
     ];

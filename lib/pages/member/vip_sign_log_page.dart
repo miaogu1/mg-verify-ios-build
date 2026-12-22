@@ -333,7 +333,7 @@ class _VipSignLogPageState extends State<VipSignLogPage> {
           TextButton(
             onPressed: _clearSelected,
             style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('清空勾选'),
+            child: const Text('清空'),
           ),
         ],
       ),

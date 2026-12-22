@@ -353,6 +353,10 @@ class AppConstants {
   /// 接口文档站（内嵌 WebView 加载，替代接口安全页里的接口地址列表）
   static const String apiDocUrl = 'https://yzwendan.blyfw.cn/';
 
+  /// 开发者数据大屏（站外 WebView）
+  static const String dataScreenUrl =
+      'https://ops.new-cdn.com/sup/sys-data';
+
   /// 把后端返回的相对路径（如 /api/common/file/download/xxx）转成可加载的完整 URL。
   /// 已是 http(s) 完整地址则原样返回；空值返回空串。
   static String resolveFileUrl(String? path) {
