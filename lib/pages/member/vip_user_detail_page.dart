@@ -43,11 +43,27 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
     ['heartTime', '心跳时间间隔'],
     ['heartCount', '最大心跳失败次数'],
     ['heartExtentTime', '最大心跳延时恢复'],
-    ['register', '允许注册'],
-    ['registerMode', '注册模式'],
-    ['registerTime', '注册时长'],
-    ['registerTimeUnit', '注册时长单位'],
   ];
+  static const _hiddenConfigKeys = [
+    'register',
+    'registerMode',
+    'registerTime',
+    'registerTimeUnit',
+  ];
+  static const _configOptions = <String, Map<int, String>>{
+    'bindMac': {0: '开', 1: '关'},
+    'bindIp': {0: '关', 1: '绑定省', 2: '绑定市', 3: 'IP完全匹配'},
+    'unbind': {0: '允许解绑', 1: '禁止解绑'},
+    'unbindMac': {0: '开', 1: '关'},
+    'macMore': {0: '允许多开', 1: '不允许多开'},
+    'macOnlineRule': {0: '拦截当前登录', 1: '挤掉之前的用户'},
+  };
+
+  String _configDisplay(String key) {
+    final value = int.tryParse(_str(_config, key, '0')) ?? 0;
+    final options = _configOptions[key];
+    return options?[value] ?? value.toString();
+  }
 
   @override
   void initState() {
@@ -194,38 +210,76 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
   Future<void> _editConfig() async {
     final ctrls = <String, TextEditingController>{
       for (final f in _configLabels)
-        f[0]: TextEditingController(text: _str(_config, f[0], '0')),
+        if (!_configOptions.containsKey(f[0]))
+          f[0]: TextEditingController(text: _str(_config, f[0], '0')),
+    };
+    final selections = <String, int>{
+      for (final f in _configLabels)
+        if (_configOptions.containsKey(f[0]))
+          f[0]: int.tryParse(_str(_config, f[0], '0')) ?? 0,
     };
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('编辑用户配置'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final f in _configLabels)
-              TextField(
-                controller: ctrls[f[0]]!,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: f[1], isDense: true),
-              ),
-          ]),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('编辑用户配置'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final f in _configLabels)
+                if (_configOptions.containsKey(f[0]))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: DropdownButtonFormField<int>(
+                      initialValue: selections[f[0]] ?? 0,
+                      decoration:
+                          InputDecoration(labelText: f[1], isDense: true),
+                      items: _configOptions[f[0]]!.entries
+                          .map((e) => DropdownMenuItem(
+                                value: e.key,
+                                child: Text(e.value),
+                              ))
+                          .toList(),
+                      onChanged: (v) => setDialogState(
+                          () => selections[f[0]] = v ?? 0),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TextField(
+                      controller: ctrls[f[0]]!,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          signed: true),
+                      decoration:
+                          InputDecoration(labelText: f[1], isDense: true),
+                    ),
+                  ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('保存'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('保存'),
-          ),
-        ],
       ),
     );
     if (ok == true && mounted) {
       final payload = <String, dynamic>{'userId': widget.userId};
       for (final f in _configLabels) {
-        payload[f[0]] = int.tryParse(ctrls[f[0]]!.text.trim()) ?? 0;
+        if (_configOptions.containsKey(f[0])) {
+          payload[f[0]] = selections[f[0]] ?? 0;
+        } else {
+          payload[f[0]] = int.tryParse(ctrls[f[0]]!.text.trim()) ?? 0;
+        }
+      }
+      for (final key in _hiddenConfigKeys) {
+        payload[key] = int.tryParse(_str(_config, key, '0')) ?? 0;
       }
       try {
         final res = await Api.saveVipUserPrivate(payload);
@@ -466,7 +520,7 @@ class _VipUserDetailPageState extends State<VipUserDetailPage> {
                                         fontWeight: FontWeight.bold)),
                                 const SizedBox(height: 8),
                                 for (final f in _configLabels)
-                                  _row(f[1], _str(_config, f[0], '0')),
+                                  _row(f[1], _configDisplay(f[0])),
                               ],
                             ),
                           ),
