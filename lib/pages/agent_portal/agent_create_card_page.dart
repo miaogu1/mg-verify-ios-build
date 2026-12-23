@@ -36,12 +36,11 @@ class _AgentCreateCardPageState extends State<AgentCreateCardPage> {
   bool _customAffixes = false;
   int _keyType = 0;
 
-  List<Map<String, dynamic>> get _availableTypes {
+  List<Map<String, dynamic>> get _availableTypes => _typeOptions;
+
+  bool _typeEnabled(int value) {
     final enabled = widget.enabledTypes;
-    if (enabled == null) return _typeOptions;
-    return _typeOptions
-        .where((o) => enabled.contains(o['value'] as int))
-        .toList();
+    return enabled == null || enabled.contains(value);
   }
   final _keyUnitCtrl = TextEditingController(text: '1');
   int _keyComposition = agentCardCompositions.keys.first;
@@ -92,7 +91,9 @@ class _AgentCreateCardPageState extends State<AgentCreateCardPage> {
   @override
   void initState() {
     super.initState();
-    final available = _availableTypes;
+    final available = _availableTypes
+        .where((o) => _typeEnabled(o['value'] as int))
+        .toList();
     if (available.isNotEmpty &&
         !available.any((o) => o['value'] == _keyType)) {
       _keyType = available.first['value'] as int;
@@ -140,12 +141,17 @@ class _AgentCreateCardPageState extends State<AgentCreateCardPage> {
                               fontSize: 16, color: Colors.black87),
                           isExpanded: true,
                           decoration: _decoration(''),
-                          items: _availableTypes
-                              .map((o) => DropdownMenuItem(
-                                    value: o['value'] as int,
-                                    child: Text(o['label'] as String),
-                                  ))
-                              .toList(),
+                          items: _availableTypes.map((o) {
+                            final value = o['value'] as int;
+                            final enabled = _typeEnabled(value);
+                            return DropdownMenuItem(
+                              value: value,
+                              enabled: enabled,
+                              child: Text(enabled
+                                  ? o['label'] as String
+                                  : '${o['label']}（禁售）'),
+                            );
+                          }).toList(),
                           onChanged: (v) => setState(() => _keyType = v ?? 0),
                         )),
                     const SizedBox(height: 20),
