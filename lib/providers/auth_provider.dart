@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../pages/agent_portal/agent_price_cache.dart';
+
 import '../core/constants.dart';
 import '../core/network/api.dart';
 import '../core/network/api_client.dart';
@@ -75,6 +77,7 @@ class AuthProvider extends ChangeNotifier {
 
   /// 退出登录
   Future<void> clearToken() async {
+    AgentPriceCache.clear();
     _token = '';
     _userInfo = null;
     await Storage.remove(_tokenKey());

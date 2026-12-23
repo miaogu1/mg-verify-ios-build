@@ -194,8 +194,7 @@ class _AgentHomePageState extends State<AgentHomePage> {
             onRefresh: _loadAdv,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              // 顶部留出约 3 个文字高度的间距，让轮播图整体下移，避免贴顶
-              padding: const EdgeInsets.only(top: 48, bottom: 24),
+              padding: const EdgeInsets.only(top: 8, bottom: 24),
               children: [
                 _buildCarousel(),
                 const SizedBox(height: 14),
