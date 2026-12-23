@@ -2825,6 +2825,7 @@ class TemplateInjector {
       'heartTime': result.heartTime > 0 ? result.heartTime : 30,
       'encryptKey': result.encryptKey,
       'targetActivity': '',
+      'iconPath': result.iconPath,
     };
     try {
       final out =

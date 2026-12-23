@@ -17,6 +17,8 @@ import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 
 /**
  * APK 注入引擎（纯 Java，不依赖 apktool）。
@@ -125,6 +127,9 @@ public final class ApkInjector {
             }
             List<Entry> entries = unpack(in, tmpDir, cb);
             cb.onProgress("解包完成，共 " + entries.size() + " 个条目");
+
+            // ---------- 1.5 自定义应用图标 ----------
+            applyCustomIcon(entries, cfg, cb);
 
             // ---------- 2. AXML 改写 ----------
             cb.onState(InjectCallback.STATE_MANIFEST);
@@ -506,6 +511,99 @@ public final class ApkInjector {
         f.delete();
     }
 
+    /** 替换 APK 内的 launcher 图标图片资源（保留各密度尺寸）。 */
+    private static void applyCustomIcon(List<Entry> entries, Config cfg, InjectCallback cb) {
+        String iconPath = cfg == null ? null : cfg.customIconPath;
+        if (iconPath == null || iconPath.trim().isEmpty()) {
+            return;
+        }
+        File iconFile = new File(iconPath.trim());
+        if (!iconFile.isFile()) {
+            throw new IllegalStateException("自定义图标文件不存在: " + iconPath);
+        }
+        Bitmap userIcon = BitmapFactory.decodeFile(iconFile.getAbsolutePath());
+        if (userIcon == null) {
+            throw new IllegalStateException("自定义图标无法解析，请上传有效的 PNG/JPG/WEBP 图片");
+        }
+        List<Entry> targets = new ArrayList<Entry>();
+        for (Entry e : entries) {
+            if (isIconImageEntry(e.name, true)) {
+                targets.add(e);
+            }
+        }
+        if (targets.isEmpty()) {
+            for (Entry e : entries) {
+                if (isIconImageEntry(e.name, false)) {
+                    targets.add(e);
+                }
+            }
+        }
+        if (targets.isEmpty()) {
+            userIcon.recycle();
+            if (cb != null) cb.onProgress("未找到可替换的图标资源，跳过自定义图标");
+            return;
+        }
+        int replaced = 0;
+        for (Entry target : targets) {
+            try {
+                byte[] original = readEntryBytes(target);
+                Bitmap originalBitmap = original == null ? null
+                        : BitmapFactory.decodeByteArray(original, 0, original.length);
+                int w = originalBitmap != null ? originalBitmap.getWidth() : 192;
+                int h = originalBitmap != null ? originalBitmap.getHeight() : 192;
+                if (originalBitmap != null) originalBitmap.recycle();
+                if (w <= 0) w = 192;
+                if (h <= 0) h = 192;
+                Bitmap scaled = Bitmap.createScaledBitmap(userIcon, w, h, true);
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                scaled.compress(Bitmap.CompressFormat.PNG, 100, bos);
+                if (scaled != userIcon) scaled.recycle();
+                putEntry(entries, target.name, bos.toByteArray());
+                replaced++;
+            } catch (Exception e) {
+                if (cb != null) cb.onProgress("图标资源替换跳过: " + target.name);
+            }
+        }
+        userIcon.recycle();
+        if (cb != null) {
+            cb.onProgress("自定义应用图标已替换 " + replaced + " 个资源文件");
+        }
+    }
+
+    private static boolean isIconImageEntry(String name, boolean strict) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (!(lower.startsWith("res/mipmap") || lower.startsWith("res/drawable"))) {
+            return false;
+        }
+        if (!(lower.endsWith(".png") || lower.endsWith(".webp")
+                || lower.endsWith(".jpg") || lower.endsWith(".jpeg"))) {
+            return false;
+        }
+        if (!strict) {
+            return lower.startsWith("res/mipmap");
+        }
+        String base = lower.substring(lower.lastIndexOf('/') + 1);
+        return base.contains("ic_launcher") || base.contains("launcher")
+                || base.contains("app_icon") || base.contains("icon")
+                || base.contains("logo");
+    }
+
+    private static byte[] readEntryBytes(Entry e) throws IOException {
+        if (e.data != null) return e.data;
+        if (e.file == null) return null;
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        FileInputStream fis = new FileInputStream(e.file);
+        byte[] buf = new byte[65536];
+        int r;
+        try {
+            while ((r = fis.read(buf)) > 0) bos.write(buf, 0, r);
+        } finally {
+            fis.close();
+        }
+        return bos.toByteArray();
+    }
+
     /* ---------------- 解包 ---------------- */
 
     private static final class Entry {
@@ -776,6 +874,8 @@ public final class ApkInjector {
         for (int i = 0; i < entries.size(); i++) {
             if (entries.get(i).name.equals(name)) {
                 entries.get(i).data = data;
+                entries.get(i).file = null;
+                entries.get(i).size = 0;
                 entries.get(i).isDir = false;
                 return;
             }

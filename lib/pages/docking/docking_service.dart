@@ -193,6 +193,9 @@ class DockingResult {
   /// APP(APK) 注入：目标安装包路径（二进制，仅路径，不读进内存）。
   String apkPath;
 
+  /// APP(APK) 注入：用户上传的自定义应用图标路径（可空）。
+  String iconPath;
+
   /// IPA 注入：用户自选的 dylib 路径（多个用换行分隔，本地文件，不上传）。
   String dylibPaths;
 
@@ -227,6 +230,7 @@ class DockingResult {
     this.userCodeIsZip = false,
     this.h5RedirectUrl = '',
     this.apkPath = '',
+    this.iconPath = '',
     this.dylibPaths = '',
     this.p12Path = '',
     this.p12Password = '',
@@ -259,6 +263,7 @@ class DockingResult {
         'userCodeIsZip': userCodeIsZip,
         'h5RedirectUrl': h5RedirectUrl,
         'apkPath': apkPath,
+        'iconPath': iconPath,
         'dylibPaths': dylibPaths,
         'p12Path': p12Path,
         'p12Password': p12Password,

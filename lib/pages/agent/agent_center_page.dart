@@ -1330,8 +1330,7 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
     'moneyHalfYear',
     'moneyYear',
     'moneyAlways',
-    'moneyCount',
-    'register'
+    'moneyCount'
   ];
   static const _labels = [
     '小时卡',
@@ -1343,8 +1342,7 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
     '半年卡',
     '年卡',
     '永久卡',
-    '次数卡',
-    '注册码'
+    '次数卡'
   ];
 
   @override

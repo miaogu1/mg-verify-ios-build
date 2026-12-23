@@ -47,6 +47,8 @@ class _DockingHomePageState extends State<DockingHomePage> {
   bool _userCodeIsZip = false;
   // APK：目标安装包路径（二进制较大，只保留路径，不读内容进内存）
   String _apkPath = '';
+  String _iconPath = '';
+  String _iconName = '';
   // H5：登录后跳转 URL（无需选文件）
   TextEditingController _h5UrlCtrl = TextEditingController();
   // iOS动态库注入：防剥离保护开关（用户可自行开关）
@@ -387,6 +389,100 @@ class _DockingHomePageState extends State<DockingHomePage> {
     }
   }
 
+  /// 选择自定义应用图标（PNG/JPG/WEBP），APK 注入时替换 launcher 图标。
+  Future<void> _pickIcon() async {
+    if (!await _ensureFilePermission()) {
+      showToast('请授予“所有文件访问”权限后返回再选择图标');
+      return;
+    }
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: false,
+        withData: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final f = result.files.single;
+      final name = f.name ?? 'icon.png';
+      final ext = name.contains('.')
+          ? name.substring(name.lastIndexOf('.') + 1).toLowerCase()
+          : '';
+      if (!['png', 'jpg', 'jpeg', 'webp'].contains(ext)) {
+        showToast('图标仅支持 PNG/JPG/WEBP，已拒绝：$name');
+        return;
+      }
+      if (f.path == null || f.path!.isEmpty) {
+        showToast('无法读取图标文件，请重新选择');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _iconPath = f.path!;
+        _iconName = name;
+      });
+    } catch (e) {
+      showToast('选择图标失败：$e');
+    }
+  }
+
+  Widget _buildIconPicker() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: InkWell(
+        onTap: _pickIcon,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.6),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: _iconPath.isEmpty
+                    ? AppColors.border
+                    : AppColors.primary.withOpacity(0.5)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _iconPath.isEmpty ? Icons.image_outlined : Icons.check_circle,
+                color: _iconPath.isEmpty
+                    ? AppColors.textLight
+                    : AppColors.primary,
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _iconPath.isEmpty ? '自定义应用图标（可选）' : _iconName,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _iconPath.isEmpty
+                            ? FontWeight.normal
+                            : FontWeight.w600,
+                        color: _iconPath.isEmpty
+                            ? AppColors.textSub
+                            : AppColors.textMain,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text('上传后注入时替换目标 APK 的桌面图标',
+                        style: TextStyle(
+                            fontSize: 11, color: AppColors.textLight)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right,
+                  size: 20, color: AppColors.textLight),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 选择目标 IPA（用户打包好的 App）。二进制较大，只保留路径不读进内存。
   /// 强制校验 .ipa 后缀；路径复用 _apkPath 字段承载。
   Future<void> _pickIpa() async {
@@ -541,7 +637,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
         showToast('请先选择要注入的目标 APK 安装包');
         return;
       }
-      _pushDock(apkPath: _apkPath);
+      _pushDock(apkPath: _apkPath, iconPath: _iconPath);
       return;
     }
     // Java 类型（含 Java AIDE / Java AndroidStudio）均支持压缩包：
@@ -572,6 +668,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
       bool userCodeIsZip = false,
       String h5RedirectUrl = '',
       String apkPath = '',
+      String iconPath = '',
       String dylibPaths = '',
       String p12Path = '',
       String p12Password = '',
@@ -592,6 +689,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
         'userCodeIsZip': userCodeIsZip,
         'h5RedirectUrl': h5RedirectUrl,
         'apkPath': apkPath,
+        'iconPath': iconPath,
         'dylibPaths': dylibPaths,
         'p12Path': p12Path,
         'p12Password': p12Password,
@@ -2042,6 +2140,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
                 ),
               ),
             ),
+            if (isApk) _buildIconPicker(),
         ],
       ),
     );

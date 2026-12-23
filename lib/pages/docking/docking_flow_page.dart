@@ -29,6 +29,7 @@ class _DockingFlowPageState extends State<DockingFlowPage> {
   bool _userCodeIsZip = false;
   String _h5RedirectUrl = '';
   String _apkPath = '';
+  String _iconPath = '';
   // IPA 工具：本地 dylib / 证书信息（仅本次会话传递，不上传服务器）
   String _dylibPaths = '';
   String _p12Path = '';
@@ -56,6 +57,7 @@ class _DockingFlowPageState extends State<DockingFlowPage> {
         _userCodeIsZip = (args['userCodeIsZip'] as bool?) ?? false;
         _h5RedirectUrl = (args['h5RedirectUrl'] ?? '').toString();
         _apkPath = (args['apkPath'] ?? '').toString();
+        _iconPath = (args['iconPath'] ?? '').toString();
         _dylibPaths = (args['dylibPaths'] ?? '').toString();
         _p12Path = (args['p12Path'] ?? '').toString();
         _p12Password = (args['p12Password'] ?? '').toString();
@@ -818,6 +820,7 @@ class _DockingFlowPageState extends State<DockingFlowPage> {
       result.userCodeIsZip = _userCodeIsZip;
       result.h5RedirectUrl = _h5RedirectUrl;
       result.apkPath = _apkPath;
+      result.iconPath = _iconPath;
       result.dylibPaths = _dylibPaths;
       result.p12Path = _p12Path;
       result.p12Password = _p12Password;

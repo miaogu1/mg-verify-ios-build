@@ -120,6 +120,7 @@ object ApkInjectorBridge {
             this.serverPubKey = (args["encryptKey"] ?: "").toString()
             this.targetActivity = (args["targetActivity"] as? String)?.takeIf { it.isNotBlank() } ?: ""
             this.targetApplication = ""
+            this.customIconPath = (args["iconPath"] ?: "").toString()
             val server = java.net.URI(args["serverUrl"] as? String ?: throw IllegalArgumentException("服务地址缺失"))
             require(server.scheme == "https" && server.host != null && server.userInfo == null) { "APK 验证服务需要 HTTPS 地址" }
             this.home = server.rawAuthority

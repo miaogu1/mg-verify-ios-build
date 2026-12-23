@@ -8,6 +8,9 @@ public class Config {
     /** 目标 APK 路径 */
     public String inputApk;
 
+    /** 用户上传的自定义应用图标路径（PNG/JPG/WEBP，可空） */
+    public String customIconPath = "";
+
     /** 输出 APK 路径（可为空，空则自动生成） */
     public String outputApk;
 
