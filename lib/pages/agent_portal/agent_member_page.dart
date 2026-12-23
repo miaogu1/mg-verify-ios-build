@@ -365,47 +365,18 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                                           ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ),
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: FilledButton(
-                                          onPressed: id.isEmpty
-                                              ? null
-                                              : () => _openGenerate(id, name, 0),
-                                          style: FilledButton.styleFrom(
-                                            minimumSize: const Size(0, 38),
-                                            backgroundColor: AppColors.primary,
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 4),
-                                          ),
-                                          child: const Text('生成充值码',
-                                              style: TextStyle(fontSize: 12)),
+                                      FilledButton(
+                                        onPressed: id.isEmpty
+                                            ? null
+                                            : () => _openGenerate(id, name, 0),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 9),
+                                          minimumSize: const Size(0, 34),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: OutlinedButton(
-                                          onPressed: id.isEmpty
-                                              ? null
-                                              : () => _openGenerate(id, name, 1),
-                                          style: OutlinedButton.styleFrom(
-                                            minimumSize: const Size(0, 38),
-                                            foregroundColor: AppColors.purple,
-                                            side: BorderSide(
-                                                color: AppColors.purple
-                                                    .withOpacity(0.4)),
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 4),
-                                          ),
-                                          child: const Text('生成注册码',
-                                              style: TextStyle(fontSize: 12)),
-                                        ),
+                                        child: const Text('生成卡密',
+                                            style: TextStyle(fontSize: 12)),
                                       ),
                                     ],
                                   ),
