@@ -165,14 +165,29 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                             ? Map<String, dynamic>.from(
                                 price['recharge'] as Map)
                             : <String, dynamic>{};
+                        final regPrice = double.tryParse(
+                                '${reg['money'] ?? reg['register'] ?? reg['price'] ?? 0}') ??
+                            0;
+                        final balance =
+                            recharge['myselfMoney'] ?? reg['myselfMoney'] ?? 0;
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                                '注册码：¥${fmtMoney(reg['money'] ?? reg['register'] ?? reg['price'] ?? 0)}',
+                            Text('我的余额：¥${fmtMoney(balance)}',
                                 style: const TextStyle(
                                     fontSize: 12,
-                                    color: AppColors.purple,
+                                    color: AppColors.danger,
+                                    fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 6),
+                            Text(
+                                regPrice > 0
+                                    ? '注册码：¥${fmtMoney(regPrice)}'
+                                    : '注册码：禁售',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: regPrice > 0
+                                        ? AppColors.purple
+                                        : AppColors.textLight,
                                     fontWeight: FontWeight.w600)),
                             const SizedBox(height: 8),
                             Wrap(
@@ -180,21 +195,32 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                               runSpacing: 8,
                               children: [
                                 for (var i = 0; i < rechargeKeys.length; i++)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          AppColors.purple.withOpacity(0.08),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '${kCardTypeLabels[i] ?? '类型$i'} ¥${fmtMoney(recharge[rechargeKeys[i]])}',
-                                      style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppColors.textMain),
-                                    ),
-                                  ),
+                                  Builder(builder: (context) {
+                                    final p = double.tryParse(
+                                            '${recharge[rechargeKeys[i]] ?? 0}') ??
+                                        0;
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: p > 0
+                                            ? AppColors.purple.withOpacity(0.08)
+                                            : AppColors.textLight
+                                                .withOpacity(0.10),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        p > 0
+                                            ? '${kCardTypeLabels[i] ?? '类型$i'} ¥${fmtMoney(p)}'
+                                            : '${kCardTypeLabels[i] ?? '类型$i'} 禁售',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: p > 0
+                                                ? AppColors.textMain
+                                                : AppColors.textLight),
+                                      ),
+                                    );
+                                  }),
                               ],
                             ),
                           ],

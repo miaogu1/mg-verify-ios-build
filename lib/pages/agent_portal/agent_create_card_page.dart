@@ -8,7 +8,12 @@ import '../../widgets/gradient_button.dart';
 
 class AgentCreateCardPage extends StatefulWidget {
   final String appName;
-  const AgentCreateCardPage({super.key, required this.appName});
+  final List<int>? enabledTypes;
+  const AgentCreateCardPage({
+    super.key,
+    required this.appName,
+    this.enabledTypes,
+  });
 
   @override
   State<AgentCreateCardPage> createState() => _AgentCreateCardPageState();
@@ -30,6 +35,14 @@ class _AgentCreateCardPageState extends State<AgentCreateCardPage> {
 
   bool _customAffixes = false;
   int _keyType = 0;
+
+  List<Map<String, dynamic>> get _availableTypes {
+    final enabled = widget.enabledTypes;
+    if (enabled == null) return _typeOptions;
+    return _typeOptions
+        .where((o) => enabled.contains(o['value'] as int))
+        .toList();
+  }
   final _keyUnitCtrl = TextEditingController(text: '1');
   int _keyComposition = agentCardCompositions.keys.first;
   int _keyLength = 0;
@@ -77,6 +90,16 @@ class _AgentCreateCardPageState extends State<AgentCreateCardPage> {
       );
 
   @override
+  void initState() {
+    super.initState();
+    final available = _availableTypes;
+    if (available.isNotEmpty &&
+        !available.any((o) => o['value'] == _keyType)) {
+      _keyType = available.first['value'] as int;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('生成卡密'), centerTitle: true),
@@ -117,7 +140,7 @@ class _AgentCreateCardPageState extends State<AgentCreateCardPage> {
                               fontSize: 16, color: Colors.black87),
                           isExpanded: true,
                           decoration: _decoration(''),
-                          items: _typeOptions
+                          items: _availableTypes
                               .map((o) => DropdownMenuItem(
                                     value: o['value'] as int,
                                     child: Text(o['label'] as String),

@@ -124,8 +124,30 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   /// 应用卡片上的生成卡密：直接打开生成页，返回后仍停留在应用列表
   Future<void> _generateForApp(String appId, String appName) async {
     if (appId.isEmpty) return;
+    Map<String, dynamic> price = _appPrices[appId] ?? {};
+    if (price.isEmpty) {
+      try {
+        final res = await Api.agentSinglePrice(appId);
+        if (res['code'] == 1 && res['data'] is Map) {
+          price = Map<String, dynamic>.from(res['data'] as Map);
+        }
+      } catch (_) {}
+    }
+    final enabledTypes = <int>[];
+    for (var i = 0; i < _priceKeys.length; i++) {
+      final p = double.tryParse('${price[_priceKeys[i]] ?? 0}') ?? 0;
+      if (p > 0) enabledTypes.add(i);
+    }
+    if (enabledTypes.isEmpty) {
+      showToast('该应用暂无已启用的卡密类型');
+      return;
+    }
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => AgentCreateCardPage(appName: appName)),
+      MaterialPageRoute(
+          builder: (_) => AgentCreateCardPage(
+                appName: appName,
+                enabledTypes: enabledTypes,
+              )),
     );
     if (result == null || !mounted) return;
     try {
@@ -444,8 +466,21 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       showToast('请先选择应用');
       return;
     }
+    final enabledTypes = <int>[];
+    for (var i = 0; i < _priceKeys.length; i++) {
+      final p = double.tryParse('${_price[_priceKeys[i]] ?? 0}') ?? 0;
+      if (p > 0) enabledTypes.add(i);
+    }
+    if (enabledTypes.isEmpty) {
+      showToast('该应用暂无已启用的卡密类型');
+      return;
+    }
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => AgentCreateCardPage(appName: _appName)),
+      MaterialPageRoute(
+          builder: (_) => AgentCreateCardPage(
+                appName: _appName,
+                enabledTypes: enabledTypes,
+              )),
     );
     if (result == null || !mounted) return;
     try {
@@ -962,15 +997,21 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   }
 
   Widget _priceChip(String label, dynamic value) {
+    final price = double.tryParse('${value ?? 0}') ?? 0;
+    final disabled = price <= 0;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.primary.withOpacity(0.08),
+        color: disabled
+            ? AppColors.textLight.withOpacity(0.10)
+            : AppColors.primary.withOpacity(0.08),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
-        '$label ¥${fmtMoney(value)}',
-        style: const TextStyle(fontSize: 12, color: AppColors.textMain),
+        disabled ? '$label 禁售' : '$label ¥${fmtMoney(value)}',
+        style: TextStyle(
+            fontSize: 12,
+            color: disabled ? AppColors.textLight : AppColors.textMain),
       ),
     );
   }

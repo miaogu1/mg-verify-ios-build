@@ -21,6 +21,20 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
   String _appName = '未知应用';
   int _appType = 0; // 0 单码应用, 1 会员应用
   bool _isAgent = false;
+  bool _agentPriceLoaded = false;
+  bool _registerEnabled = true;
+  List<int> _enabledRechargeTypes = List<int>.generate(9, (i) => i);
+  static const List<String> _rechargePriceKeys = [
+    'moneyHour',
+    'moneyDay',
+    'moneyWeek',
+    'moneyHalfMonth',
+    'moneyMonth',
+    'moneyQuarter',
+    'moneyHalfYear',
+    'moneyYear',
+    'moneyAlways',
+  ];
 
   bool _generating = false;
   bool _showResult = false;
@@ -84,6 +98,62 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
     if (_isAgent) _appType = 1;
     final category = int.tryParse('${args?['category'] ?? 0}') ?? 0;
     _cardCategory = category.clamp(0, 1);
+    if (_isAgent) _loadAgentPrices();
+  }
+
+  Future<void> _loadAgentPrices() async {
+    try {
+      final reg = await Api.agentRegisterPrice(_appId);
+      final rec = await Api.agentRechargePrice(_appId);
+      if (!mounted) return;
+      final regData = reg['data'] is Map
+          ? Map<String, dynamic>.from(reg['data'] as Map)
+          : <String, dynamic>{};
+      final recData = rec['data'] is Map
+          ? Map<String, dynamic>.from(rec['data'] as Map)
+          : <String, dynamic>{};
+      final regPrice = double.tryParse(
+              '${regData['money'] ?? regData['register'] ?? regData['price'] ?? 0}') ??
+          0;
+      final enabled = <int>[];
+      for (var i = 0; i < _rechargePriceKeys.length; i++) {
+        final p = double.tryParse('${recData[_rechargePriceKeys[i]] ?? 0}') ?? 0;
+        if (p > 0) enabled.add(i);
+      }
+      setState(() {
+        _agentPriceLoaded = true;
+        _registerEnabled = regPrice > 0;
+        _enabledRechargeTypes = enabled;
+        if (_cardCategory == 0 && enabled.isEmpty && _registerEnabled) {
+          _cardCategory = 1;
+        } else if (_cardCategory == 1 && !_registerEnabled && enabled.isNotEmpty) {
+          _cardCategory = 0;
+        }
+        if (_isMemberRecharge &&
+            enabled.isNotEmpty &&
+            !enabled.contains(_keyType)) {
+          _keyType = enabled.first;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _agentPriceLoaded = true);
+    }
+  }
+
+  Set<int> get _disabledCategoryIndices {
+    if (!_isAgent || !_agentPriceLoaded) return const {};
+    final disabled = <int>{};
+    if (_enabledRechargeTypes.isEmpty) disabled.add(0);
+    if (!_registerEnabled) disabled.add(1);
+    return disabled;
+  }
+
+  Set<int> get _disabledTypeIndices {
+    if (!_isAgent || !_agentPriceLoaded || !_isMemberRecharge) return const {};
+    return {
+      for (var i = 0; i < _codeTypes.length; i++)
+        if (!_enabledRechargeTypes.contains(i)) i,
+    };
   }
 
   @override
@@ -98,6 +168,16 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
 
   /// 生成卡密
   Future<void> _handleSubmit() async {
+    if (_isAgent && _agentPriceLoaded) {
+      if (_isMemberRegister && !_registerEnabled) {
+        showToast('注册码已禁售，无法生成');
+        return;
+      }
+      if (_isMemberRecharge && !_enabledRechargeTypes.contains(_keyType)) {
+        showToast('当前时长档位已禁售，无法生成');
+        return;
+      }
+    }
     final keyCount = int.tryParse(_keyCountCtrl.text) ?? 0;
     if (keyCount <= 0) {
       showToast('请输入有效的生成数量');
@@ -278,6 +358,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
                 '卡密类型',
                 _cardCategories,
                 (index) => setState(() => _cardCategory = index),
+                disabled: _disabledCategoryIndices,
               ),
             ),
           ),
@@ -392,6 +473,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
                             '时长档位',
                             _codeTypes,
                             (index) => setState(() => _keyType = index),
+                            disabled: _disabledTypeIndices,
                           ),
                         ),
                       ),
@@ -586,8 +668,9 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
   Future<void> _showPickerDialog(
     String title,
     List<String> options,
-    ValueChanged<int> onSelected,
-  ) {
+    ValueChanged<int> onSelected, {
+    Set<int> disabled = const {},
+  }) {
     return showDialog<void>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -595,11 +678,30 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
         children: [
           for (var i = 0; i < options.length; i++)
             SimpleDialogOption(
-              onPressed: () {
-                onSelected(i);
-                Navigator.of(ctx).pop();
-              },
-              child: Text(options[i]),
+              onPressed: disabled.contains(i)
+                  ? null
+                  : () {
+                      onSelected(i);
+                      Navigator.of(ctx).pop();
+                    },
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      options[i],
+                      style: TextStyle(
+                        color: disabled.contains(i)
+                            ? AppColors.textLight
+                            : AppColors.textMain,
+                      ),
+                    ),
+                  ),
+                  if (disabled.contains(i))
+                    const Text('禁售',
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.textLight)),
+                ],
+              ),
             ),
         ],
       ),
