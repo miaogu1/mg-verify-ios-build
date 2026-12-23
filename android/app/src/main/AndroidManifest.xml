@@ -17,6 +17,9 @@
     <!-- 更换头像调用相机 -->
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="喵咕网络验证"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

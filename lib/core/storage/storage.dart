@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/local_crypto.dart';
@@ -8,6 +11,61 @@ class Storage {
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    await _restorePublicCredentialBackup();
+  }
+
+  // 公共目录备份：卸载重装后 SharedPreferences 会被清空，但公共目录文件保留。
+  // 只保存已加密的凭据值，不保存明文密码。
+  static String get _publicBackupPath =>
+      '/storage/emulated/0/喵咕网络验证/.mg_login_backup.json';
+
+  static Future<void> _restorePublicCredentialBackup() async {
+    try {
+      final prefs = _instance;
+      final hasLocal = (prefs.getString(kLoginUserName) ?? '').isNotEmpty ||
+          (prefs.getString(kLoginAgentUserName) ?? '').isNotEmpty;
+      if (hasLocal) return;
+      final f = File(_publicBackupPath);
+      if (!await f.exists()) return;
+      final data = jsonDecode(await f.readAsString());
+      if (data is! Map) return;
+      for (final key in const [
+        kLoginUserName,
+        kLoginPassword,
+        kLoginAgentUserName,
+        kLoginAgentPassword,
+        kLoginIsAgent,
+      ]) {
+        final v = data[key];
+        if (v is String && v.isNotEmpty) {
+          await prefs.setString(key, v);
+        }
+      }
+    } catch (_) {
+      // 无公共目录权限或文件不存在时忽略
+    }
+  }
+
+  static Future<void> _backupPublicCredentials() async {
+    try {
+      final prefs = _instance;
+      final data = <String, String>{};
+      for (final key in const [
+        kLoginUserName,
+        kLoginPassword,
+        kLoginAgentUserName,
+        kLoginAgentPassword,
+        kLoginIsAgent,
+      ]) {
+        final v = prefs.getString(key);
+        if (v != null && v.isNotEmpty) data[key] = v;
+      }
+      final f = File(_publicBackupPath);
+      await f.parent.create(recursive: true);
+      await f.writeAsString(jsonEncode(data), flush: true);
+    } catch (_) {
+      // 无公共目录权限时忽略，系统 Auto Backup 仍可恢复
+    }
   }
 
   static SharedPreferences get _instance {
@@ -54,6 +112,7 @@ class Storage {
     await setString(userKey, LocalCrypto.encrypt(username));
     await setString(pwdKey, LocalCrypto.encrypt(password));
     await setString(kLoginIsAgent, isAgent ? '1' : '0');
+    await _backupPublicCredentials();
   }
 
   /// 读取解密后的账号；无记录返回 null。
@@ -94,6 +153,7 @@ class Storage {
   static Future<void> clearSavedCredentials({required bool isAgent}) async {
     await remove(isAgent ? kLoginAgentUserName : kLoginUserName);
     await remove(isAgent ? kLoginAgentPassword : kLoginPassword);
+    await _backupPublicCredentials();
   }
 
   /// 上次是否为代理登录
