@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
@@ -389,35 +390,49 @@ class _DockingHomePageState extends State<DockingHomePage> {
     }
   }
 
-  /// 选择自定义应用图标（PNG/JPG/WEBP），APK 注入时替换 launcher 图标。
+  /// 选择自定义应用图标：拍照或从相册选择，APK 注入时替换 launcher 图标。
   Future<void> _pickIcon() async {
-    if (!await _ensureFilePermission()) {
-      showToast('请授予“所有文件访问”权限后返回再选择图标');
-      return;
-    }
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('拍照'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('从相册选择'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-        withData: false,
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 95,
       );
-      if (result == null || result.files.isEmpty) return;
-      final f = result.files.single;
-      final name = f.name ?? 'icon.png';
-      final ext = name.contains('.')
-          ? name.substring(name.lastIndexOf('.') + 1).toLowerCase()
-          : '';
-      if (!['png', 'jpg', 'jpeg', 'webp'].contains(ext)) {
-        showToast('图标仅支持 PNG/JPG/WEBP，已拒绝：$name');
+      if (picked == null || !mounted) return;
+      final path = picked.path;
+      if (path.isEmpty) {
+        showToast('无法读取图片，请重新选择');
         return;
       }
-      if (f.path == null || f.path!.isEmpty) {
-        showToast('无法读取图标文件，请重新选择');
+      if (!await File(path).exists()) {
+        showToast('图片文件不存在，请重新选择');
         return;
       }
-      if (!mounted) return;
+      final name = path.split('/').last;
       setState(() {
-        _iconPath = f.path!;
+        _iconPath = path;
         _iconName = name;
       });
     } catch (e) {
@@ -468,7 +483,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text('上传后注入时替换目标 APK 的桌面图标',
+                    const Text('点击后可选拍照或从相册选择，注入时替换桌面图标',
                         style: TextStyle(
                             fontSize: 11, color: AppColors.textLight)),
                   ],
