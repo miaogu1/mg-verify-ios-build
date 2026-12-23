@@ -431,6 +431,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
                     '时长档位',
                     _codeTypes,
                     (index) => setState(() => _keyType = index),
+                    disabled: _disabledTypeIndices,
                   ),
                 ),
               )
