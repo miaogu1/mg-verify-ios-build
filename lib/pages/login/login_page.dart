@@ -35,6 +35,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _submitting = false;
   bool _biometricAvailable = false;
   bool _biometricEnabled = false;
+  bool _biometricBusy = false;
   final LocalAuthentication _localAuth = LocalAuthentication();
 
   // 开发者登录 / 代理登录 切换
@@ -75,43 +76,79 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final supported = await _localAuth.isDeviceSupported();
       final canCheck = await _localAuth.canCheckBiometrics;
+      final biometrics = supported && canCheck
+          ? await _localAuth.getAvailableBiometrics()
+          : <BiometricType>[];
       final enabled = Storage.getBiometricEnabled();
       if (mounted) {
         setState(() {
-          _biometricAvailable = supported && canCheck;
-          _biometricEnabled = enabled;
+          // 只有设备实际录入了人脸或指纹才启用，避免无生物识别设备误触发
+          _biometricAvailable = biometrics.isNotEmpty;
+          _biometricEnabled = enabled && biometrics.isNotEmpty;
         });
-      }
-      if (supported && canCheck && enabled) {
-        await _authenticateBiometric(auto: true);
       }
     } catch (_) {}
   }
 
-  Future<void> _authenticateBiometric({bool auto = false}) async {
+  Future<void> _onCredentialFieldTap() async {
+    if (!_biometricEnabled || !_biometricAvailable || _biometricBusy) return;
     final user = Storage.getSavedUserName(isAgent: _isAgent);
     final pwd = Storage.getSavedPassword(isAgent: _isAgent);
-    if (user == null || user.isEmpty || pwd == null || pwd.isEmpty) {
-      if (!auto) showToast('请先登录一次保存账号密码后再开启');
+    if (user == null || user.isEmpty || pwd == null || pwd.isEmpty) return;
+    _biometricBusy = true;
+    FocusScope.of(context).unfocus();
+    try {
+      await _authenticateBiometric();
+    } finally {
+      if (mounted) _biometricBusy = false;
+    }
+  }
+
+  /// 根据设备实际可用的生物识别类型选择提示与验证方式：
+  /// - 仅指纹（多数 Android）→ 直接指纹；
+  /// - 仅人脸（多数 iOS / 部分 Android）→ 直接人脸；
+  /// - 两者都有 → 系统默认方式，提示「人脸或指纹」。
+  /// 不做「先人脸失败再强制指纹」的重复弹窗。
+  Future<void> _authenticateBiometric() async {
+    final user = Storage.getSavedUserName(isAgent: _isAgent);
+    final pwd = Storage.getSavedPassword(isAgent: _isAgent);
+    if (user == null || user.isEmpty || pwd == null || pwd.isEmpty) return;
+    List<BiometricType> biometrics;
+    try {
+      biometrics = await _localAuth.getAvailableBiometrics();
+    } catch (_) {
       return;
     }
+    if (biometrics.isEmpty) return;
+    final hasFace = biometrics.contains(BiometricType.face);
+    final hasFingerprint = biometrics.contains(BiometricType.fingerprint);
+    final String reason;
+    if (hasFace && hasFingerprint) {
+      reason = '验证人脸或指纹以快速填入账号密码';
+    } else if (hasFace) {
+      reason = '验证人脸以快速填入账号密码';
+    } else if (hasFingerprint) {
+      reason = '验证指纹以快速填入账号密码';
+    } else {
+      reason = '验证生物识别以快速填入账号密码';
+    }
+    bool ok = false;
     try {
-      final ok = await _localAuth.authenticate(
-        localizedReason: '验证指纹或人脸以快速填入账号密码',
+      ok = await _localAuth.authenticate(
+        localizedReason: reason,
         options: const AuthenticationOptions(
           biometricOnly: true,
           stickyAuth: true,
         ),
       );
-      if (!ok || !mounted) return;
-      setState(() {
-        _usernameCtrl.text = user;
-        _passwordCtrl.text = pwd;
-      });
-      showToast('验证成功，已填入账号密码', success: true);
     } catch (_) {
-      if (!auto) showToast('生物识别验证失败');
+      ok = false;
     }
+    if (!ok || !mounted) return;
+    setState(() {
+      _usernameCtrl.text = user;
+      _passwordCtrl.text = pwd;
+    });
   }
 
   Future<void> _toggleBiometric() async {
@@ -305,9 +342,15 @@ class _LoginPageState extends State<LoginPage> {
       try {
         final supported = await _localAuth.isDeviceSupported();
         final canCheck = await _localAuth.canCheckBiometrics;
-        if (supported && canCheck) {
+        final biometrics = supported && canCheck
+            ? await _localAuth.getAvailableBiometrics()
+            : <BiometricType>[];
+        if (biometrics.isNotEmpty) {
           await Storage.setBiometricEnabled(true);
-          if (mounted) setState(() => _biometricAvailable = true);
+          if (mounted) setState(() {
+            _biometricAvailable = true;
+            _biometricEnabled = true;
+          });
         }
       } catch (_) {}
 
@@ -490,19 +533,9 @@ class _LoginPageState extends State<LoginPage> {
       tint: const Color(0xE6FFFFFF),
       child: Column(
         children: [
-          if (_biometricAvailable) ...[
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                tooltip: '指纹/人脸快速填入',
-                icon: const Icon(Icons.fingerprint, size: 26),
-                color: AppColors.primary,
-                onPressed: _submitting ? null : () => _authenticateBiometric(),
-              ),
-            ),
-          ],
           TextField(
             controller: _usernameCtrl,
+            onTap: _onCredentialFieldTap,
             // 不设置 autofillHints（null）：禁用系统密码箱自动填充。
             // 系统 Autofill 不区分开发者/代理角色，会把代理账号串填到开发者
             // Tab（反之亦然）。账号回填完全由 App 内部按角色分键的凭据存储
@@ -517,6 +550,7 @@ class _LoginPageState extends State<LoginPage> {
           const SizedBox(height: 16),
           TextField(
             controller: _passwordCtrl,
+            onTap: _onCredentialFieldTap,
             obscureText: !_showPassword,
             // 同上：不设置 autofillHints，禁用系统密码箱自动填充，
             // 密码回填由 App 内部按角色分键负责
