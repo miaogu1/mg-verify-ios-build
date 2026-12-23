@@ -293,6 +293,7 @@ class DockingResult {
         userCodeIsZip: (map['userCodeIsZip'] as bool?) ?? false,
         h5RedirectUrl: (map['h5RedirectUrl'] ?? '').toString(),
         apkPath: (map['apkPath'] ?? '').toString(),
+        iconPath: (map['iconPath'] ?? '').toString(),
         dylibPaths: (map['dylibPaths'] ?? '').toString(),
         p12Path: (map['p12Path'] ?? '').toString(),
         p12Password: (map['p12Password'] ?? '').toString(),
