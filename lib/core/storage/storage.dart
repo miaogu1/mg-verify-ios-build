@@ -38,6 +38,9 @@ class Storage {
   static const String kLoginAgentUserName = 'login_agent_username_enc';
   static const String kLoginAgentPassword = 'login_agent_password_enc';
   static const String kLoginIsAgent = 'login_is_agent';
+  // 记住密码开关（开发者/代理分开保存，互不影响）
+  static const String kRememberDev = 'login_remember_dev';
+  static const String kRememberAgent = 'login_remember_agent';
 
   /// 保存登录凭据（加密后写入本地）。
   /// [isAgent] 为 true 时写入代理专用键，否则写入开发者专用键，互不覆盖。
@@ -69,6 +72,28 @@ class Storage {
     final v = getString(agent ? kLoginAgentPassword : kLoginPassword);
     if (v == null || v.isEmpty) return null;
     return LocalCrypto.decrypt(v);
+  }
+
+  /// 读取该角色是否记住密码；未设置时默认按是否已有保存密码判断。
+  static bool getRememberPassword({required bool isAgent}) {
+    final key = isAgent ? kRememberAgent : kRememberDev;
+    final v = getString(key);
+    if (v != null) return v == '1';
+    return getSavedPassword(isAgent: isAgent) != null;
+  }
+
+  /// 保存该角色的记住密码开关。
+  static Future<void> setRememberPassword({
+    required bool isAgent,
+    required bool remember,
+  }) async {
+    await setString(isAgent ? kRememberAgent : kRememberDev, remember ? '1' : '0');
+  }
+
+  /// 只清除某个角色保存的账号密码。
+  static Future<void> clearSavedCredentials({required bool isAgent}) async {
+    await remove(isAgent ? kLoginAgentUserName : kLoginUserName);
+    await remove(isAgent ? kLoginAgentPassword : kLoginPassword);
   }
 
   /// 上次是否为代理登录

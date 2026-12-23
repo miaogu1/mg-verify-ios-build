@@ -1091,7 +1091,8 @@ class _PrivatePriceSheetState extends State<_PrivatePriceSheet> {
 
   String _pricePreview(Map<String, dynamic> g) {
     return '小时${g['moneyHour']} 天${g['moneyDay']} 周${g['moneyWeek']} '
-        '月${g['moneyMonth']} 季${g['moneyQuarter']} 年${g['moneyYear']}';
+        '月${g['moneyMonth']} 季${g['moneyQuarter']} 年${g['moneyYear']} '
+        '注册码${g['register'] ?? 0}';
   }
 }
 
@@ -1283,7 +1284,8 @@ class _AgentGroupTabState extends State<AgentGroupTab> {
       'moneyHalfYear',
       'moneyYear',
       'moneyAlways',
-      'moneyCount'
+      'moneyCount',
+      'register'
     ];
     final labels = const [
       '小时卡',
@@ -1295,7 +1297,8 @@ class _AgentGroupTabState extends State<AgentGroupTab> {
       '半年卡',
       '年卡',
       '永久卡',
-      '次数卡'
+      '次数卡',
+      '注册码'
     ];
     final parts = <String>[];
     for (int j = 0; j < keys.length; j++) {
@@ -1330,7 +1333,8 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
     'moneyHalfYear',
     'moneyYear',
     'moneyAlways',
-    'moneyCount'
+    'moneyCount',
+    'register'
   ];
   static const _labels = [
     '小时卡',
@@ -1342,7 +1346,8 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
     '半年卡',
     '年卡',
     '永久卡',
-    '次数卡'
+    '次数卡',
+    '注册码'
   ];
 
   @override

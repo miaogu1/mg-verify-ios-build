@@ -32,6 +32,7 @@ class _LoginPageState extends State<LoginPage> {
   String _captchaImage = '';
   String _imgAuth = '';
   bool _submitting = false;
+  bool _rememberPassword = true;
 
   // 开发者登录 / 代理登录 切换
   bool _isAgent = false;
@@ -60,10 +61,12 @@ class _LoginPageState extends State<LoginPage> {
   /// 两个角色互不串用（切换登录类型时不会把另一角色的密码带过来）。
   Future<void> _loadSavedCredentials() async {
     // 开发者和代理允许同名，分别读取各自凭证。
+    final remember = Storage.getRememberPassword(isAgent: _isAgent);
     final user = Storage.getSavedUserName(isAgent: _isAgent);
     final pwd = Storage.getSavedPassword(isAgent: _isAgent);
-    _usernameCtrl.text = user ?? '';
-    _passwordCtrl.text = pwd ?? '';
+    _rememberPassword = remember;
+    _usernameCtrl.text = remember ? (user ?? '') : '';
+    _passwordCtrl.text = remember ? (pwd ?? '') : '';
   }
 
   @override
@@ -221,11 +224,19 @@ class _LoginPageState extends State<LoginPage> {
 
       // 先保存登录凭据（加密存本地，按角色分键），再存 token：
       // 保证 setToken 能按本次登录角色写入正确的 token 键（代理/开发者互不串用）
-      await Storage.saveLoginCredentials(
-        username: username,
-        password: password,
+      await Storage.setRememberPassword(
         isAgent: _isAgent,
+        remember: _rememberPassword,
       );
+      if (_rememberPassword) {
+        await Storage.saveLoginCredentials(
+          username: username,
+          password: password,
+          isAgent: _isAgent,
+        );
+      } else {
+        await Storage.clearSavedCredentials(isAgent: _isAgent);
+      }
       await auth.setToken(token, isAgent: _isAgent);
 
       // 拉取用户信息用于展示；即使失败也不阻塞进入主界面，
@@ -438,7 +449,40 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              SizedBox(
+                height: 28,
+                width: 28,
+                child: Checkbox(
+                  value: _rememberPassword,
+                  onChanged: (v) =>
+                      setState(() => _rememberPassword = v ?? false),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+              const SizedBox(width: 4),
+              GestureDetector(
+                onTap: () => setState(
+                    () => _rememberPassword = !_rememberPassword),
+                child: const Text('记住密码',
+                    style: TextStyle(fontSize: 13, color: AppColors.textSub)),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () {
+                  Navigator.of(context).pushNamed('/forgetPassword');
+                },
+                child: Text(
+                  '忘记密码?',
+                  style: TextStyle(fontSize: 13, color: AppColors.primary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -479,17 +523,8 @@ class _LoginPageState extends State<LoginPage> {
           ),
           const SizedBox(height: 16),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              GestureDetector(
-                onTap: () {
-                  Navigator.of(context).pushNamed('/forgetPassword');
-                },
-                child: Text(
-                  '忘记密码?',
-                  style: TextStyle(fontSize: 13, color: AppColors.primary),
-                ),
-              ),
               GestureDetector(
                 onTap: () async {
                   // 传入当前身份：在代理 Tab 点注册 → 注册页默认代理注册；
