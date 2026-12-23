@@ -124,15 +124,14 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   /// 应用卡片上的生成卡密：直接打开生成页，返回后仍停留在应用列表
   Future<void> _generateForApp(String appId, String appName) async {
     if (appId.isEmpty) return;
-    Map<String, dynamic> price = _appPrices[appId] ?? {};
-    if (price.isEmpty) {
-      try {
-        final res = await Api.agentSinglePrice(appId);
-        if (res['code'] == 1 && res['data'] is Map) {
-          price = Map<String, dynamic>.from(res['data'] as Map);
-        }
-      } catch (_) {}
-    }
+    Map<String, dynamic> price = {};
+    try {
+      final res = await Api.agentSinglePrice(appId);
+      if (res['code'] == 1 && res['data'] is Map) {
+        price = Map<String, dynamic>.from(res['data'] as Map);
+        if (mounted) setState(() => _appPrices[appId] = price);
+      }
+    } catch (_) {}
     final enabledTypes = <int>[];
     for (var i = 0; i < _priceKeys.length; i++) {
       final p = double.tryParse('${price[_priceKeys[i]] ?? 0}') ?? 0;
@@ -465,6 +464,14 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     if (_appId.isEmpty) {
       showToast('请先选择应用');
       return;
+    }
+    if (_price.isEmpty) {
+      try {
+        final res = await Api.agentSinglePrice(_appId);
+        if (res['code'] == 1 && res['data'] is Map) {
+          _price = Map<String, dynamic>.from(res['data'] as Map);
+        }
+      } catch (_) {}
     }
     final enabledTypes = <int>[];
     for (var i = 0; i < _priceKeys.length; i++) {
