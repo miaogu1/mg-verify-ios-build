@@ -397,8 +397,7 @@ class _DockingHomePageState extends State<DockingHomePage> {
     }
     try {
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-        allowedExtensions: null,
+        type: FileType.image,
         allowMultiple: false,
         withData: false,
       );
