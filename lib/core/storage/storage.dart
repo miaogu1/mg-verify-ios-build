@@ -11,7 +11,7 @@ class Storage {
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    await _restorePublicCredentialBackup();
+    await restorePublicCredentialBackup();
   }
 
   // 公共目录备份：卸载重装后 SharedPreferences 会被清空，但公共目录文件保留。
@@ -19,7 +19,8 @@ class Storage {
   static String get _publicBackupPath =>
       '/storage/emulated/0/喵咕网络验证/.mg_login_backup.json';
 
-  static Future<void> _restorePublicCredentialBackup() async {
+  /// 公共目录权限可用后恢复卸载前保存的加密账号密码。
+  static Future<void> restorePublicCredentialBackup() async {
     try {
       final prefs = _instance;
       final hasLocal = (prefs.getString(kLoginUserName) ?? '').isNotEmpty ||

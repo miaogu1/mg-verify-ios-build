@@ -1,10 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/storage/storage.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/file_downloader.dart';
 import '../../widgets/glass.dart';
 
 /// 启动页（对应 uni-app 的 splash.vue）
@@ -15,19 +15,59 @@ class SplashPage extends StatefulWidget {
   State<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage> {
-  Timer? _timer;
+class _SplashPageState extends State<SplashPage>
+    with WidgetsBindingObserver {
+  bool _started = false;
+  bool _waitingPermission = false;
+  bool _permissionRequested = false;
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(seconds: 2), _navigate);
+    WidgetsBinding.instance.addObserver(this);
+    _start();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _waitingPermission) {
+      _waitingPermission = false;
+      _started = false;
+      _start();
+    }
+  }
+
+  Future<void> _start() async {
+    if (_started) return;
+    _started = true;
+    try {
+      if (!_permissionRequested) {
+        final granted = await FileDownloader.isAllFilesAccessGranted();
+        if (!granted) {
+          _permissionRequested = true;
+          _waitingPermission = true;
+          final opened = await FileDownloader.openAllFilesAccessSettings();
+          if (!opened) {
+            _waitingPermission = false;
+            _started = false;
+          }
+          return;
+        }
+      }
+      // 权限可用后读取公共目录中的卸载前加密凭据
+      await Storage.restorePublicCredentialBackup();
+    } catch (_) {
+      // 权限或备份读取失败不阻塞启动
+    }
+    await Future.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
+    _navigate();
   }
 
   void _navigate() {
