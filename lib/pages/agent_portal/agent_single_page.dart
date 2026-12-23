@@ -11,6 +11,7 @@ import '../../widgets/gradient_button.dart';
 import 'agent_common.dart';
 import 'agent_create_card_page.dart';
 import 'agent_export_dialog.dart';
+import 'agent_price_cache.dart';
 import '../cardConfig/card_import_page.dart';
 
 /// 代理端单码应用页（对应网页端 /agt/agent-single）
@@ -102,6 +103,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   }
 
   Future<void> _loadAgentApps() async {
+    AgentPriceCache.clear();
     setState(() => _appsLoading = true);
     try {
       final res = await Api.agentApps('0');
@@ -124,14 +126,10 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   /// 应用卡片上的生成卡密：直接打开生成页，返回后仍停留在应用列表
   Future<void> _generateForApp(String appId, String appName) async {
     if (appId.isEmpty) return;
-    Map<String, dynamic> price = {};
-    try {
-      final res = await Api.agentSinglePrice(appId);
-      if (res['code'] == 1 && res['data'] is Map) {
-        price = Map<String, dynamic>.from(res['data'] as Map);
-        if (mounted) setState(() => _appPrices[appId] = price);
-      }
-    } catch (_) {}
+    var price = await AgentPriceCache.single(appId) ?? <String, dynamic>{};
+    if (mounted && price.isNotEmpty) {
+      setState(() => _appPrices[appId] = price);
+    }
     final enabledTypes = <int>[];
     for (var i = 0; i < _priceKeys.length; i++) {
       final p = double.tryParse('${price[_priceKeys[i]] ?? 0}') ?? 0;
@@ -174,11 +172,10 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     }
     setState(() => _priceLoadingApps.add(appId));
     try {
-      final res = await Api.agentSinglePrice(appId);
+      final data = await AgentPriceCache.single(appId);
       if (!mounted) return;
-      if (res['code'] == 1 && res['data'] is Map) {
-        setState(() => _appPrices[appId] =
-            Map<String, dynamic>.from(res['data'] as Map));
+      if (data != null) {
+        setState(() => _appPrices[appId] = data);
       }
     } catch (_) {
       // 价格加载失败保留空状态
@@ -466,12 +463,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       return;
     }
     if (_price.isEmpty) {
-      try {
-        final res = await Api.agentSinglePrice(_appId);
-        if (res['code'] == 1 && res['data'] is Map) {
-          _price = Map<String, dynamic>.from(res['data'] as Map);
-        }
-      } catch (_) {}
+      _price = await AgentPriceCache.single(_appId) ?? _price;
     }
     final enabledTypes = <int>[];
     for (var i = 0; i < _priceKeys.length; i++) {

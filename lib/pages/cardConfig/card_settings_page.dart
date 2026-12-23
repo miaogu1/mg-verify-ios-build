@@ -7,6 +7,7 @@ import '../../core/network/api_client.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/generated_cards_dialog.dart';
 import '../../widgets/info_card.dart';
+import '../agent_portal/agent_price_cache.dart';
 
 /// 卡密生成设置页（对应 uni-app 的 cardSettings.vue）
 class CardSettingsPage extends StatefulWidget {
@@ -103,15 +104,13 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
 
   Future<void> _loadAgentPrices() async {
     try {
-      final reg = await Api.agentRegisterPrice(_appId);
-      final rec = await Api.agentRechargePrice(_appId);
+      final data = await Future.wait([
+        AgentPriceCache.register(_appId),
+        AgentPriceCache.recharge(_appId),
+      ]);
       if (!mounted) return;
-      final regData = reg['data'] is Map
-          ? Map<String, dynamic>.from(reg['data'] as Map)
-          : <String, dynamic>{};
-      final recData = rec['data'] is Map
-          ? Map<String, dynamic>.from(rec['data'] as Map)
-          : <String, dynamic>{};
+      final regData = data[0] ?? <String, dynamic>{};
+      final recData = data[1] ?? <String, dynamic>{};
       final regPrice = double.tryParse(
               '${regData['money'] ?? regData['register'] ?? regData['price'] ?? 0}') ??
           0;

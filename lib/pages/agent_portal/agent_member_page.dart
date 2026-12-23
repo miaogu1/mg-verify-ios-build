@@ -11,6 +11,7 @@ import '../../widgets/gradient_button.dart';
 import 'agent_common.dart';
 import '../cardConfig/card_settings_page.dart';
 import 'agent_export_dialog.dart';
+import 'agent_price_cache.dart';
 
 /// 代理端会员应用页（对应网页端 /agt/agent-member）
 /// 两个 Tab：注册码 / 充值码，各自支持分页列表、添加、批量启用/禁用/删除
@@ -51,6 +52,7 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
   }
 
   Future<void> _loadAgentApps() async {
+    AgentPriceCache.clear();
     setState(() => _appsLoading = true);
     try {
       final res = await Api.agentApps('1');
@@ -76,18 +78,15 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
     }
     setState(() => _priceLoadingApps.add(appId));
     try {
-      final reg = await Api.agentRegisterPrice(appId);
-      final recharge = await Api.agentRechargePrice(appId);
+      final data = await Future.wait([
+        AgentPriceCache.register(appId),
+        AgentPriceCache.recharge(appId),
+      ]);
       if (!mounted) return;
+      final reg = data[0] ?? <String, dynamic>{};
+      final recharge = data[1] ?? <String, dynamic>{};
       setState(() {
-        _appPrices[appId] = {
-          'register': reg['data'] is Map
-              ? Map<String, dynamic>.from(reg['data'] as Map)
-              : <String, dynamic>{},
-          'recharge': recharge['data'] is Map
-              ? Map<String, dynamic>.from(recharge['data'] as Map)
-              : <String, dynamic>{},
-        };
+        _appPrices[appId] = {'register': reg, 'recharge': recharge};
       });
     } catch (_) {
       // 价格加载失败保留空状态
@@ -366,18 +365,47 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                                           ],
                                         ),
                                       ),
-                                      FilledButton(
-                                        onPressed: id.isEmpty
-                                            ? null
-                                            : () => _openGenerate(id, name, 0),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: AppColors.primary,
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 9),
-                                          minimumSize: const Size(0, 34),
+                                    ],
+                                  ),
+                                ),
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: FilledButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () => _openGenerate(id, name, 0),
+                                          style: FilledButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            backgroundColor: AppColors.primary,
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
+                                          ),
+                                          child: const Text('生成充值码',
+                                              style: TextStyle(fontSize: 12)),
                                         ),
-                                        child: const Text('生成卡密',
-                                            style: TextStyle(fontSize: 12)),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: id.isEmpty
+                                              ? null
+                                              : () => _openGenerate(id, name, 1),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                            foregroundColor: AppColors.purple,
+                                            side: BorderSide(
+                                                color: AppColors.purple
+                                                    .withOpacity(0.4)),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
+                                          ),
+                                          child: const Text('生成注册码',
+                                              style: TextStyle(fontSize: 12)),
+                                        ),
                                       ),
                                     ],
                                   ),
