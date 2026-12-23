@@ -301,6 +301,10 @@ class _LoginPageState extends State<LoginPage> {
         isAgent: _isAgent,
       );
       await auth.setToken(token, isAgent: _isAgent);
+      // 设备支持生物识别时自动开启，无需用户手动打开开关
+      try {
+        if (_biometricAvailable) await Storage.setBiometricEnabled(true);
+      } catch (_) {}
 
       // 拉取用户信息用于展示；即使失败也不阻塞进入主界面，
       // 并沿用登录账号作为显示名兜底，避免「我的」页因信息缺失显示未登录。
@@ -346,6 +350,10 @@ class _LoginPageState extends State<LoginPage> {
         if (token.isNotEmpty) {
           final auth = context.read<AuthProvider>();
           await auth.setToken(token, isAgent: _isAgent);
+      // 设备支持生物识别时自动开启，无需用户手动打开开关
+      try {
+        if (_biometricAvailable) await Storage.setBiometricEnabled(true);
+      } catch (_) {}
           // OAuth（QQ/微信）登录也要同步当前角色标记，否则下次启动
           // getSavedIsAgent() 读到的是上次旧标记，导致按角色挂错鉴权头、
           // 后端返回 -3999「当前页面已失效」。与密码登录的 saveLoginCredentials
@@ -590,30 +598,6 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ],
           ),
-          if (_biometricAvailable) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(Icons.fingerprint,
-                    size: 18,
-                    color: _biometricEnabled
-                        ? AppColors.primary
-                        : AppColors.textLight),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _biometricEnabled ? '指纹/人脸快速登录' : '开启指纹/人脸快速登录',
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textSub),
-                  ),
-                ),
-                Switch(
-                  value: _biometricEnabled,
-                  onChanged: (_) => _toggleBiometric(),
-                ),
-              ],
-            ),
-          ],
           const SizedBox(height: 22),
           // 其他登录方式：QQ / 微信扫码一键登录
           Row(

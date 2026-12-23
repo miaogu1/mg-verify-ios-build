@@ -206,7 +206,7 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
       }
     } else if (_isMemberRecharge) {
       // 会员充值码后端只存 keyType，不保存备注和单位倍率
-      formData['keyUnit'] = '1';
+      formData['keyUnit'] = 1;
       formData['keyType'] = _keyType;
       formData['keyMark'] = '';
     } else {
@@ -241,6 +241,8 @@ class _CardSettingsPageState extends State<CardSettingsPage> {
           showToast(res['msg']?.toString() ?? '生成成功', success: true);
         }
       }
+    } on ApiException {
+      // ApiClient 已弹出服务端真实失败原因（如余额不足/未设置价格/无权限）
     } catch (_) {
       showToast('生成失败，请稍后重试');
     } finally {

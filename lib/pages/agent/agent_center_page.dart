@@ -744,6 +744,7 @@ class _AgentListTabState extends State<AgentListTab> {
             children: [
               _permTag('解绑', agent['hasUnbind']),
               _permTag('禁用卡密', agent['hasDisable']),
+              _permTag('操作时间', agent['hasDoTime']),
               _permTag('开设下级', agent['hasChildren']),
             ],
           ),
@@ -907,12 +908,15 @@ class _AgentListTabState extends State<AgentListTab> {
 
   Widget _switchRow(BuildContext ctx, Map<String, dynamic> data,
       StateSetter setState, String key, String label) {
+    // 权限字段 0=允许、1=回收（与网站端一致）；开关打开=允许
+    final isStatus = key == 'isDisable';
+    final allowed = (data[key] ?? 1).toString() == '0';
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(label),
-      value: (data[key] ?? 0).toString() == '1',
+      value: isStatus ? (data[key] ?? 0).toString() == '1' : allowed,
       onChanged: (v) => setState(() {
-        data[key] = v ? '1' : '0';
+        data[key] = isStatus ? (v ? '1' : '0') : (v ? '0' : '1');
       }),
     );
   }

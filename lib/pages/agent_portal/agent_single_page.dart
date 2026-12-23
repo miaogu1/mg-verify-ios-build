@@ -187,6 +187,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       });
       if (!mounted) return;
       await showGeneratedCardsDialog(context, response['data']);
+    } on ApiException {
+      // ApiClient 已弹出服务端真实原因
     } catch (_) {
       showToast('添加失败');
     }
@@ -477,6 +479,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       showToast('删除成功', success: true);
       setState(() => _selected.remove(id));
       _loadCards(reset: true);
+    } on ApiException {
+      // ApiClient 已弹出服务端真实原因
     } catch (_) {
       showToast('删除失败');
     }
@@ -524,6 +528,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       if (!mounted) return;
       _loadCards(reset: true);
       await showGeneratedCardsDialog(context, response['data']);
+    } on ApiException {
+      // ApiClient 已弹出服务端真实原因
     } catch (_) {
       showToast('添加失败');
     }
@@ -615,6 +621,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       showToast(status == 0 ? '批量启用成功' : '批量禁用成功', success: true);
       setState(_selected.clear);
       _loadCards(reset: true);
+    } on ApiException {
+      // ApiClient 已弹出服务端真实原因（如“您没有禁用权限”）
     } catch (_) {
       showToast('操作失败');
     }
@@ -629,6 +637,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       showToast('批量解绑成功', success: true);
       setState(_selected.clear);
       _loadCards(reset: true);
+    } on ApiException {
+      // ApiClient 已弹出服务端真实原因（如“您没有禁用权限”）
     } catch (_) {
       showToast('操作失败');
     }
@@ -643,6 +653,8 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
       showToast('批量删除成功', success: true);
       setState(_selected.clear);
       _loadCards(reset: true);
+    } on ApiException {
+      // ApiClient 已弹出服务端真实原因
     } catch (_) {
       showToast('批量删除失败');
     }
