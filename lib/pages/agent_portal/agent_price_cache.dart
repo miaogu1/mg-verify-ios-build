@@ -1,11 +1,10 @@
 import '../../core/network/api.dart';
 
-/// 代理端价格短期缓存：同一应用 15 秒内复用最近一次价格结果，
-/// 避免每次打开生成页都重复请求价格接口；接口失败时回退到旧缓存。
+/// 代理端价格缓存：进程内复用，避免反复打开生成页时重复请求接口。
+/// 打开 App 会重新建缓存；代理列表下拉刷新时调用 clear() 清缓存拿最新价格。
 class AgentPriceCache {
   AgentPriceCache._();
 
-  static const Duration _ttl = Duration(seconds: 15);
   static final Map<String, _Entry> _single = {};
   static final Map<String, _Entry> _register = {};
   static final Map<String, _Entry> _recharge = {};
@@ -31,14 +30,14 @@ class AgentPriceCache {
     final key = appId.trim();
     if (key.isEmpty) return null;
     final old = cache[key];
-    if (!force && old != null && DateTime.now().difference(old.time) < _ttl) {
+    if (!force && old != null) {
       return old.data;
     }
     try {
       final res = await request(key);
       if (res['code'] == 1 && res['data'] is Map) {
         final data = Map<String, dynamic>.from(res['data'] as Map);
-        cache[key] = _Entry(data, DateTime.now());
+        cache[key] = _Entry(data);
         return data;
       }
     } catch (_) {
@@ -61,7 +60,6 @@ class AgentPriceCache {
 }
 
 class _Entry {
-  _Entry(this.data, this.time);
+  _Entry(this.data);
   final Map<String, dynamic> data;
-  final DateTime time;
 }
