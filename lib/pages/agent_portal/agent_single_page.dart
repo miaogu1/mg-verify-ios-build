@@ -12,6 +12,7 @@ import 'agent_common.dart';
 import 'agent_create_card_page.dart';
 import 'agent_export_dialog.dart';
 import 'agent_price_cache.dart';
+import 'agent_app_list_widgets.dart';
 import '../cardConfig/card_import_page.dart';
 
 /// 代理端单码应用页（对应网页端 /agt/agent-single）
@@ -40,6 +41,30 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   String _appName = '';
   List<Map<String, dynamic>> _agentApps = [];
   bool _appsLoading = true;
+  final TextEditingController _appSearchCtrl = TextEditingController();
+  int _appPage = 1;
+  static const int _appPagesSize = 10;
+
+  List<Map<String, dynamic>> get _filteredApps {
+    final kw = _appSearchCtrl.text.trim().toLowerCase();
+    if (kw.isEmpty) return _agentApps;
+    return _agentApps.where((app) {
+      final name = '${app['appName'] ?? app['name'] ?? ''}'.toLowerCase();
+      return name.contains(kw);
+    }).toList();
+  }
+
+  List<Map<String, dynamic>> get _visibleApps {
+    final start = (_appPage - 1) * _appPagesSize;
+    final filtered = _filteredApps;
+    if (start >= filtered.length) return [];
+    return filtered.sublist(start, (_appPage * _appPagesSize).clamp(0, filtered.length));
+  }
+
+  int get _appTotalPages {
+    final total = _filteredApps.length;
+    return total <= 0 ? 1 : ((total + _appPagesSize - 1) ~/ _appPagesSize);
+  }
   final Set<String> _expandedPriceApps = {};
   final Set<String> _priceLoadingApps = {};
   final Map<String, Map<String, dynamic>> _appPrices = {};
@@ -98,6 +123,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
         }
       });
     } else {
+      _appSearchCtrl.addListener(() => setState(() => _appPage = 1));
       _loadAgentApps();
     }
   }
@@ -265,6 +291,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   void dispose() {
     _scrollCtrl.dispose();
     _searchCtrl.dispose();
+    _appSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -743,22 +770,38 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
             onRefresh: _loadAgentApps,
             child: _appsLoading
                 ? const Center(child: CircularProgressIndicator())
-                : _agentApps.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: const [
-                          SizedBox(height: 160),
-                          Center(
-                            child: Text('暂无单码应用',
-                                style: TextStyle(color: AppColors.textLight)),
-                          ),
-                        ],
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                        itemCount: _agentApps.length,
-                        itemBuilder: (context, index) {
-                          final app = _agentApps[index];
+                : Column(
+                    children: [
+                      AgentAppSearchBar(
+                          controller: _appSearchCtrl, label: '搜索应用名称'),
+                      Expanded(
+                        child: _filteredApps.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: const [
+                                  SizedBox(height: 160),
+                                  Center(
+                                    child: Text('暂无单码应用',
+                                        style: TextStyle(
+                                            color: AppColors.textLight)),
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                                itemCount: _visibleApps.length + 1,
+                                itemBuilder: (context, index) {
+                                  if (index == _visibleApps.length) {
+                                    return AgentAppPagination(
+                                      current: _appPage,
+                                      pages: _appTotalPages,
+                                      total: _filteredApps.length,
+                                      onPage: (p) =>
+                                          setState(() => _appPage = p),
+                                    );
+                                  }
+                                  final app = _visibleApps[index];
                           final id = '${app['appId'] ?? app['id'] ?? ''}';
                           final name =
                               '${app['appName'] ?? app['name'] ?? '未命名'}';
@@ -926,7 +969,10 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                             ),
                           );
                         },
-                      ),
+                            ),
+                          ),
+                    ],
+                          ),
           ),
         ],
       ),
