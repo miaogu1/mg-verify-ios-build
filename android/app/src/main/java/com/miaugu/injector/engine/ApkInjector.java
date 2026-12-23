@@ -525,6 +525,15 @@ public final class ApkInjector {
         if (userIcon == null) {
             throw new IllegalStateException("自定义图标无法解析，请上传有效的 PNG/JPG/WEBP 图片");
         }
+        // 写入注入验证登录界面的图标资源：LoginUi 会优先读取该 asset。
+        try {
+            ByteArrayOutputStream iconOut = new ByteArrayOutputStream();
+            userIcon.compress(Bitmap.CompressFormat.PNG, 100, iconOut);
+            putEntry(entries, "miaugu_custom_icon.png", iconOut.toByteArray());
+            if (cb != null) cb.onProgress("上传图标已写入注入验证界面资源");
+        } catch (Exception e) {
+            if (cb != null) cb.onProgress("写入验证界面图标失败，继续替换桌面图标");
+        }
         List<Entry> targets = new ArrayList<Entry>();
         for (Entry e : entries) {
             if (isIconImageEntry(e.name, true)) {
