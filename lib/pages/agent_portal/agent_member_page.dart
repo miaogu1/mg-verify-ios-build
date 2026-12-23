@@ -35,6 +35,9 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
   String _appName = '';
   List<Map<String, dynamic>> _agentApps = [];
   bool _appsLoading = true;
+  final Set<String> _expandedPriceApps = {};
+  final Set<String> _priceLoadingApps = {};
+  final Map<String, Map<String, dynamic>> _appPrices = {};
 
   @override
   void initState() {
@@ -65,6 +68,141 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
     } catch (_) {
       if (mounted) setState(() => _appsLoading = false);
     }
+  }
+
+  Future<void> _loadAppPrice(String appId) async {
+    if (_appPrices.containsKey(appId) || _priceLoadingApps.contains(appId)) {
+      return;
+    }
+    setState(() => _priceLoadingApps.add(appId));
+    try {
+      final reg = await Api.agentRegisterPrice(appId);
+      final recharge = await Api.agentRechargePrice(appId);
+      if (!mounted) return;
+      setState(() {
+        _appPrices[appId] = {
+          'register': reg['data'] is Map
+              ? Map<String, dynamic>.from(reg['data'] as Map)
+              : <String, dynamic>{},
+          'recharge': recharge['data'] is Map
+              ? Map<String, dynamic>.from(recharge['data'] as Map)
+              : <String, dynamic>{},
+        };
+      });
+    } catch (_) {
+      // 价格加载失败保留空状态
+    } finally {
+      if (mounted) setState(() => _priceLoadingApps.remove(appId));
+    }
+  }
+
+  Widget _appPriceSection(String appId) {
+    final expanded = _expandedPriceApps.contains(appId);
+    final price = _appPrices[appId];
+    final loading = _priceLoadingApps.contains(appId);
+    const rechargeKeys = [
+      'moneyHour',
+      'moneyDay',
+      'moneyWeek',
+      'moneyHalfMonth',
+      'moneyMonth',
+      'moneyQuarter',
+      'moneyHalfYear',
+      'moneyYear',
+      'moneyAlways',
+    ];
+    return Column(
+      children: [
+        InkWell(
+          onTap: () {
+            setState(() {
+              if (expanded) {
+                _expandedPriceApps.remove(appId);
+              } else {
+                _expandedPriceApps.add(appId);
+                _loadAppPrice(appId);
+              }
+            });
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+            child: Row(
+              children: [
+                const Icon(Icons.price_change_outlined,
+                    size: 16, color: AppColors.textLight),
+                const SizedBox(width: 6),
+                Text(expanded ? '收起价格' : '查看价格',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textSub)),
+                const Spacer(),
+                Icon(expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18, color: AppColors.textLight),
+              ],
+            ),
+          ),
+        ),
+        if (expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: loading
+                ? const Center(
+                    child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2)),
+                  ))
+                : price == null
+                    ? const Text('价格加载失败',
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.textLight))
+                    : Builder(builder: (context) {
+                        final reg = price['register'] is Map
+                            ? Map<String, dynamic>.from(price['register'] as Map)
+                            : <String, dynamic>{};
+                        final recharge = price['recharge'] is Map
+                            ? Map<String, dynamic>.from(
+                                price['recharge'] as Map)
+                            : <String, dynamic>{};
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                                '注册码：¥${fmtMoney(reg['money'] ?? reg['register'] ?? reg['price'] ?? 0)}',
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.purple,
+                                    fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (var i = 0; i < rechargeKeys.length; i++)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          AppColors.purple.withOpacity(0.08),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '${kCardTypeLabels[i] ?? '类型$i'} ¥${fmtMoney(recharge[rechargeKeys[i]])}',
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textMain),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      }),
+          ),
+      ],
+    );
   }
 
   void _onAppSelected(String? id, String name) {
@@ -285,6 +423,7 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                                     ],
                                   ),
                                 ),
+                                _appPriceSection(id),
                               ],
                             ),
                           );

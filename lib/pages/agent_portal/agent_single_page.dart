@@ -39,6 +39,9 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
   String _appName = '';
   List<Map<String, dynamic>> _agentApps = [];
   bool _appsLoading = true;
+  final Set<String> _expandedPriceApps = {};
+  final Set<String> _priceLoadingApps = {};
+  final Map<String, Map<String, dynamic>> _appPrices = {};
 
   // 单码价格
   Map<String, dynamic> _price = {};
@@ -116,6 +119,128 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
     } catch (_) {
       if (mounted) setState(() => _appsLoading = false);
     }
+  }
+
+  /// 应用卡片上的生成卡密：直接打开生成页，返回后仍停留在应用列表
+  Future<void> _generateForApp(String appId, String appName) async {
+    if (appId.isEmpty) return;
+    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(builder: (_) => AgentCreateCardPage(appName: appName)),
+    );
+    if (result == null || !mounted) return;
+    try {
+      final response = await Api.agentSingleCreate({
+        'appId': int.tryParse(appId) ?? appId,
+        'keyType': result['keyType'],
+        'keyUnit': result['keyUnit'],
+        'keyComposition': result['keyComposition'],
+        'keyLength': result['keyLength'],
+        'keyCount': result['keyCount'],
+        'keyPrefix': result['keyPrefix'] ?? '',
+        'keyMark': result['keyMark'] ?? '',
+        'keySuffix': result['keySuffix'] ?? '',
+      });
+      if (!mounted) return;
+      await showGeneratedCardsDialog(context, response['data']);
+    } catch (_) {
+      showToast('添加失败');
+    }
+  }
+
+  Future<void> _loadAppPrice(String appId) async {
+    if (_appPrices.containsKey(appId) || _priceLoadingApps.contains(appId)) {
+      return;
+    }
+    setState(() => _priceLoadingApps.add(appId));
+    try {
+      final res = await Api.agentSinglePrice(appId);
+      if (!mounted) return;
+      if (res['code'] == 1 && res['data'] is Map) {
+        setState(() => _appPrices[appId] =
+            Map<String, dynamic>.from(res['data'] as Map));
+      }
+    } catch (_) {
+      // 价格加载失败保留空状态
+    } finally {
+      if (mounted) setState(() => _priceLoadingApps.remove(appId));
+    }
+  }
+
+  Widget _appPriceSection(String appId) {
+    final expanded = _expandedPriceApps.contains(appId);
+    final price = _appPrices[appId];
+    final loading = _priceLoadingApps.contains(appId);
+    return Column(
+      children: [
+        InkWell(
+          onTap: () {
+            setState(() {
+              if (expanded) {
+                _expandedPriceApps.remove(appId);
+              } else {
+                _expandedPriceApps.add(appId);
+                _loadAppPrice(appId);
+              }
+            });
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+            child: Row(
+              children: [
+                const Icon(Icons.price_change_outlined,
+                    size: 16, color: AppColors.textLight),
+                const SizedBox(width: 6),
+                Text(expanded ? '收起价格' : '查看价格',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textSub)),
+                const Spacer(),
+                Icon(expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18, color: AppColors.textLight),
+              ],
+            ),
+          ),
+        ),
+        if (expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: loading
+                ? const Center(
+                    child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2)),
+                  ))
+                : price == null
+                    ? const Text('价格加载失败',
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.textLight))
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('我的余额：¥${fmtMoney(price['myselfMoney'])}',
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.danger,
+                                  fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (var i = 0; i < _priceKeys.length; i++)
+                                _priceChip(
+                                  kCardTypeLabels[i] ?? '类型$i',
+                                  price[_priceKeys[i]],
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -530,7 +655,6 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(top: 6, bottom: 16),
         children: [
-          _buildPriceCard(),
           _buildListHeader(),
           if (_loading && _cards.isEmpty)
             const Padding(
@@ -661,18 +785,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                                       FilledButton(
                                         onPressed: id.isEmpty
                                             ? null
-                                            : () {
-                                                Navigator.of(context).push(
-                                                  MaterialPageRoute(
-                                                    builder: (_) =>
-                                                        AgentSinglePage(
-                                                      fixedAppId: id,
-                                                      fixedAppName: name,
-                                                      openAdd: true,
-                                                    ),
-                                                  ),
-                                                );
-                                              },
+                                            : () => _generateForApp(id, name),
                                         style: FilledButton.styleFrom(
                                           backgroundColor: AppColors.primary,
                                           padding: const EdgeInsets.symmetric(
@@ -774,6 +887,7 @@ class _AgentSinglePageState extends State<AgentSinglePage> {
                                     ],
                                   ),
                                 ),
+                                _appPriceSection(id),
                               ],
                             ),
                           );
