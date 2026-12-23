@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
@@ -32,6 +33,9 @@ class _LoginPageState extends State<LoginPage> {
   String _captchaImage = '';
   String _imgAuth = '';
   bool _submitting = false;
+  bool _biometricAvailable = false;
+  bool _biometricEnabled = false;
+  final LocalAuthentication _localAuth = LocalAuthentication();
 
   // 开发者登录 / 代理登录 切换
   bool _isAgent = false;
@@ -43,6 +47,7 @@ class _LoginPageState extends State<LoginPage> {
     _isAgent = Storage.getSavedIsAgent();
     _loadSavedCredentials();
     _getCaptcha();
+    _checkBiometric();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _submitting) return;
       final pending = PendingWebLogin.read();
@@ -64,6 +69,75 @@ class _LoginPageState extends State<LoginPage> {
     final pwd = Storage.getSavedPassword(isAgent: _isAgent);
     _usernameCtrl.text = user ?? '';
     _passwordCtrl.text = pwd ?? '';
+  }
+
+  Future<void> _checkBiometric() async {
+    try {
+      final supported = await _localAuth.isDeviceSupported();
+      final canCheck = await _localAuth.canCheckBiometrics;
+      final enabled = Storage.getBiometricEnabled();
+      if (mounted) {
+        setState(() {
+          _biometricAvailable = supported && canCheck;
+          _biometricEnabled = enabled;
+        });
+      }
+      if (supported && canCheck && enabled) {
+        await _authenticateBiometric(auto: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _authenticateBiometric({bool auto = false}) async {
+    final user = Storage.getSavedUserName(isAgent: _isAgent);
+    final pwd = Storage.getSavedPassword(isAgent: _isAgent);
+    if (user == null || user.isEmpty || pwd == null || pwd.isEmpty) {
+      if (!auto) showToast('请先登录一次保存账号密码后再开启');
+      return;
+    }
+    try {
+      final ok = await _localAuth.authenticate(
+        localizedReason: '验证指纹或人脸以快速填入账号密码',
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+      if (!ok || !mounted) return;
+      setState(() {
+        _usernameCtrl.text = user;
+        _passwordCtrl.text = pwd;
+      });
+      showToast('验证成功，已填入账号密码', success: true);
+    } catch (_) {
+      if (!auto) showToast('生物识别验证失败');
+    }
+  }
+
+  Future<void> _toggleBiometric() async {
+    if (!_biometricEnabled) {
+      final user = Storage.getSavedUserName(isAgent: _isAgent);
+      final pwd = Storage.getSavedPassword(isAgent: _isAgent);
+      if (user == null || user.isEmpty || pwd == null || pwd.isEmpty) {
+        showToast('请先登录一次保存账号密码后再开启');
+        return;
+      }
+      final ok = await _localAuth.authenticate(
+        localizedReason: '验证指纹或人脸以开启快速登录',
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+      if (!ok) return;
+      await Storage.setBiometricEnabled(true);
+      if (mounted) setState(() => _biometricEnabled = true);
+      showToast('已开启指纹/人脸快速登录', success: true);
+    } else {
+      await Storage.setBiometricEnabled(false);
+      if (mounted) setState(() => _biometricEnabled = false);
+      showToast('已关闭指纹/人脸快速登录');
+    }
   }
 
   @override
@@ -516,6 +590,30 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ],
           ),
+          if (_biometricAvailable) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(Icons.fingerprint,
+                    size: 18,
+                    color: _biometricEnabled
+                        ? AppColors.primary
+                        : AppColors.textLight),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _biometricEnabled ? '指纹/人脸快速登录' : '开启指纹/人脸快速登录',
+                    style: const TextStyle(
+                        fontSize: 13, color: AppColors.textSub),
+                  ),
+                ),
+                Switch(
+                  value: _biometricEnabled,
+                  onChanged: (_) => _toggleBiometric(),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 22),
           // 其他登录方式：QQ / 微信扫码一键登录
           Row(
