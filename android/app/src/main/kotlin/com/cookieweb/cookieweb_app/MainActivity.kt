@@ -14,13 +14,13 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.util.Base64
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
 
     private val CHANNEL = "cookieweb_save"
     private val UPDATE_CHANNEL = "cookieweb_update"

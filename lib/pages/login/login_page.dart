@@ -303,7 +303,12 @@ class _LoginPageState extends State<LoginPage> {
       await auth.setToken(token, isAgent: _isAgent);
       // 设备支持生物识别时自动开启，无需用户手动打开开关
       try {
-        if (_biometricAvailable) await Storage.setBiometricEnabled(true);
+        final supported = await _localAuth.isDeviceSupported();
+        final canCheck = await _localAuth.canCheckBiometrics;
+        if (supported && canCheck) {
+          await Storage.setBiometricEnabled(true);
+          if (mounted) setState(() => _biometricAvailable = true);
+        }
       } catch (_) {}
 
       // 拉取用户信息用于展示；即使失败也不阻塞进入主界面，
@@ -485,6 +490,17 @@ class _LoginPageState extends State<LoginPage> {
       tint: const Color(0xE6FFFFFF),
       child: Column(
         children: [
+          if (_biometricAvailable) ...[
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                tooltip: '指纹/人脸快速填入',
+                icon: const Icon(Icons.fingerprint, size: 26),
+                color: AppColors.primary,
+                onPressed: _submitting ? null : () => _authenticateBiometric(),
+              ),
+            ),
+          ],
           TextField(
             controller: _usernameCtrl,
             // 不设置 autofillHints（null）：禁用系统密码箱自动填充。
