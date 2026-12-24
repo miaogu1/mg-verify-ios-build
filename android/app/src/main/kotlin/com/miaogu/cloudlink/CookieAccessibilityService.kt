@@ -1,4 +1,4 @@
-package com.cookieweb.cookieweb_app
+package com.miaogu.cloudlink
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent

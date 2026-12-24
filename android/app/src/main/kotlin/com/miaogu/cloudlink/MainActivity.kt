@@ -1,4 +1,4 @@
-package com.cookieweb.cookieweb_app
+package com.miaogu.cloudlink
 
 import android.content.ComponentName
 import android.Manifest
