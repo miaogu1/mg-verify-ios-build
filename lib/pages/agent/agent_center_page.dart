@@ -9,6 +9,7 @@ import '../../core/network/api_client.dart';
 import '../../core/storage/storage.dart';
 import '../../core/utils/system.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/app_dialog.dart';
 
 /// 成功提示文案：服务端成功响应 msg 固定为「ok」（response.OKData），
 /// 直接弹出来就是一个「ok」两个字，这里换成各操作自己的友好文案。
@@ -163,9 +164,8 @@ class _AppSelectorState extends State<_AppSelector> {
     if (old.appType != widget.appType) {
       _searchCtrl.clear();
       _filtered = [];
-      if (widget.appType == '2') {
-        _chosen = kAllAppsId;
-      }
+      // 切换类型统一回到「该类型下的全部应用」，避免沿用旧类型选中的应用
+      _chosen = kAllAppsId;
       _load();
     }
   }
@@ -176,8 +176,14 @@ class _AppSelectorState extends State<_AppSelector> {
     super.dispose();
   }
 
+  String get _allAppsLabel {
+    if (widget.appType == '0') return '全部单码应用（全部代理）';
+    if (widget.appType == '1') return '全部会员应用（全部代理）';
+    return '全部应用（单码+会员全部代理）';
+  }
+
   String _nameOf(String id) {
-    if (id == kAllAppsId) return '全部应用';
+    if (id == kAllAppsId) return _allAppsLabel;
     for (final e in _filtered) {
       if ((e['id'] ?? '').toString() == id) {
         return (e['name'] ?? '').toString();
@@ -253,7 +259,29 @@ class _AppSelectorState extends State<_AppSelector> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // 单码 / 会员 应用切换
+                // 应用搜索置顶（与开发者端应用列表一致）
+        TextField(
+          controller: _searchCtrl,
+          decoration: InputDecoration(
+            hintText: '搜索应用名称',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _searchCtrl.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => _searchCtrl.clear(),
+                  ),
+            isDense: true,
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+// 单码 / 会员 应用切换
         Row(
           children: [
             SegmentedButton<String>(
@@ -308,9 +336,9 @@ class _AppSelectorState extends State<_AppSelector> {
             isDense: true,
           ),
           items: [
-            const DropdownMenuItem(
+            DropdownMenuItem(
               value: kAllAppsId,
-              child: Text('全部应用'),
+              child: Text(_allAppsLabel),
             ),
             ..._filtered.map((e) => DropdownMenuItem(
                   value: (e['id'] ?? '').toString(),
@@ -388,7 +416,9 @@ class _AgentListTabState extends State<AgentListTab> {
   @override
   void didUpdateWidget(AgentListTab old) {
     super.didUpdateWidget(old);
-    if (old.selectedAppId != widget.selectedAppId) {
+    // 单码/会员切换时，即使仍停留在「全部应用」也必须重新拉取该类型下的全部代理
+    if (old.selectedAppId != widget.selectedAppId ||
+        old.appType != widget.appType) {
       _load();
     }
   }
@@ -445,20 +475,31 @@ class _AgentListTabState extends State<AgentListTab> {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-      final merged = <Map<String, dynamic>>[];
-      for (final app in apps) {
+      // 并行拉取每个应用的代理列表，避免逐个串行等待导致长时间转圈
+      final futures = apps.map((app) async {
         final appId = (app['id'] ?? '').toString();
-        if (appId.isEmpty) continue;
-        final res = await Api.getAgentList({'appId': appId, 'agentId': 0});
-        if (res['code'] != 1 || res['data'] is! Map) continue;
-        final data = (res['data'] as Map).cast<String, dynamic>();
-        final list = data['data'] is List ? data['data'] as List : const [];
-        for (final e in list.whereType<Map>()) {
-          final row = Map<String, dynamic>.from(e);
-          row['appId'] = appId;
-          row['appName'] = (app['name'] ?? '').toString();
-          merged.add(row);
+        if (appId.isEmpty) return <Map<String, dynamic>>[];
+        try {
+          final res = await Api.getAgentList({'appId': appId, 'agentId': 0});
+          if (res['code'] != 1 || res['data'] is! Map) {
+            return <Map<String, dynamic>>[];
+          }
+          final data = (res['data'] as Map).cast<String, dynamic>();
+          final list = data['data'] is List ? data['data'] as List : const [];
+          return list.whereType<Map>().map((e) {
+            final row = Map<String, dynamic>.from(e);
+            row['appId'] = appId;
+            row['appName'] = (app['name'] ?? '').toString();
+            return row;
+          }).toList();
+        } catch (_) {
+          return <Map<String, dynamic>>[];
         }
+      }).toList();
+      final results = await Future.wait(futures);
+      final merged = <Map<String, dynamic>>[];
+      for (final part in results) {
+        merged.addAll(part);
       }
       if (!mounted) return;
       setState(() {
@@ -801,7 +842,7 @@ class _AgentListTabState extends State<AgentListTab> {
     final ctrl = TextEditingController();
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('代理充值'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -864,17 +905,17 @@ class _AgentListTabState extends State<AgentListTab> {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
+        builder: (ctx, setState) => AppDialog(
           title: const Text('修改代理权限'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text(
-                  '注意：在修改权限时，如果原本的权限是允许，改成不允许后将修改该代理的下级所有代理的该权限为无权限',
+                  '回收权限会同时影响该代理的下级。',
                   style: TextStyle(fontSize: 12, color: AppColors.warning),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
                 _switchRow(ctx, editing, setState, 'hasUnbind', '解绑权限'),
                 _switchRow(ctx, editing, setState, 'hasDoTime', '操作时间权限'),
                 _switchRow(ctx, editing, setState, 'hasDisable', '禁用密钥权限'),
@@ -911,13 +952,22 @@ class _AgentListTabState extends State<AgentListTab> {
     // 权限字段 0=允许、1=回收（与网站端一致）；开关打开=允许
     final isStatus = key == 'isDisable';
     final allowed = (data[key] ?? 1).toString() == '0';
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      value: isStatus ? (data[key] ?? 0).toString() == '1' : allowed,
-      onChanged: (v) => setState(() {
-        data[key] = isStatus ? (v ? '1' : '0') : (v ? '0' : '1');
-      }),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label,
+                style: const TextStyle(fontSize: 14, color: AppColors.textMain)),
+          ),
+          Switch(
+            value: isStatus ? (data[key] ?? 0).toString() == '1' : allowed,
+            onChanged: (v) => setState(() {
+              data[key] = isStatus ? (v ? '1' : '0') : (v ? '0' : '1');
+            }),
+          ),
+        ],
+      ),
     );
   }
 
@@ -939,7 +989,7 @@ class _AgentListTabState extends State<AgentListTab> {
   void _deleteAgent(String id) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('删除代理授权'),
         content: const Text('确定要删除该代理授权吗？此操作不可恢复。'),
         actions: [
@@ -1166,7 +1216,7 @@ class _AgentGroupTabState extends State<AgentGroupTab> {
     final ids = _selected.join(',');
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('删除选中分组'),
         content: const Text('确定删除选中的分组吗？'),
         actions: [
@@ -1401,10 +1451,10 @@ class _GroupEditorDialogState extends State<_GroupEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog(
       title: Text(widget.group == null ? '新增代理分组' : '编辑代理分组'),
       content: SizedBox(
-        width: 340,
+        width: double.maxFinite,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1463,6 +1513,8 @@ class AgentApplyTab extends StatefulWidget {
 class _AgentApplyTabState extends State<AgentApplyTab> {
   List<Map<String, dynamic>> _list = [];
   bool _loading = false;
+  int _applyPage = 1;
+  final int _applyPageSize = 8;
   Timer? _timer;
 
   @override
@@ -1519,11 +1571,35 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
     }
   }
 
+  Future<void> _clearHandled() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AppDialog(
+        title: const Text('清空已处理申请'),
+        content: const Text('确认清空已批准和已驳回的申请记录？待处理记录会保留。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认清空')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      final res = await Api.clearHandledAuditLogs(widget.selectedAppId);
+      if (res['code'] != 1) throw ApiException(respMsg(res, '清空失败'));
+      showToast('已清空已处理申请', success: true);
+      _applyPage = 1;
+      await _load();
+    } catch (e) {
+      if (mounted) showToast(e is ApiException ? e.message : '清空失败');
+    }
+  }
+
   void _review(Map<String, dynamic> item, int status) {
     final act = status == 1 ? '通过' : '驳回';
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: Text('${act}该申请'),
         content: Text('您确定要${act}该申请吗？'),
         actions: [
@@ -1574,10 +1650,62 @@ class _AgentApplyTabState extends State<AgentApplyTab> {
               )
             : RefreshIndicator(
                 onRefresh: _load,
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _list.length,
-                  itemBuilder: (ctx, i) => _buildCard(_list[i]),
+                child: Column(
+                  children: [
+                    if (_list.any((e) => (e['status'] ?? 0).toString() != '0'))
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                          child: TextButton.icon(
+                            onPressed: _clearHandled,
+                            icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                            label: const Text('清空已处理'),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: () {
+                          final pages = (_list.length / _applyPageSize).ceil();
+                          final cur = _applyPage.clamp(1, pages < 1 ? 1 : pages);
+                          final start = (cur - 1) * _applyPageSize;
+                          return _list.skip(start).take(_applyPageSize).length;
+                        }(),
+                        itemBuilder: (ctx, i) {
+                          final pages = (_list.length / _applyPageSize).ceil();
+                          final cur = _applyPage.clamp(1, pages < 1 ? 1 : pages);
+                          final start = (cur - 1) * _applyPageSize;
+                          return _buildCard(_list.skip(start).take(_applyPageSize).toList()[i]);
+                        },
+                      ),
+                    ),
+                    if (_list.length > _applyPageSize)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('第 $_applyPage / ${(_list.length / _applyPageSize).ceil()} 页',
+                                style: const TextStyle(fontSize: 13, color: AppColors.textSub)),
+                            Row(children: [
+                              OutlinedButton(
+                                onPressed: _applyPage <= 1 ? null : () => setState(() => _applyPage--),
+                                child: const Text('上一页'),
+                              ),
+                              const SizedBox(width: 10),
+                              OutlinedButton(
+                                onPressed: _applyPage >= (_list.length / _applyPageSize).ceil()
+                                    ? null
+                                    : () => setState(() => _applyPage++),
+                                child: const Text('下一页'),
+                              ),
+                            ]),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               );
   }

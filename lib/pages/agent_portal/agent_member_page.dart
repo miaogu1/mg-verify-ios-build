@@ -13,6 +13,7 @@ import '../cardConfig/card_settings_page.dart';
 import 'agent_export_dialog.dart';
 import 'agent_price_cache.dart';
 import 'agent_app_list_widgets.dart';
+import '../../widgets/app_dialog.dart';
 
 /// 代理端会员应用页（对应网页端 /agt/agent-member）
 /// 两个 Tab：注册码 / 充值码，各自支持分页列表、添加、批量启用/禁用/删除
@@ -62,6 +63,7 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
     return total <= 0 ? 1 : ((total + _appPagesSize - 1) ~/ _appPagesSize);
   }
   final Set<String> _expandedPriceApps = {};
+  final Set<String> _expandedCards = {};
   final Set<String> _priceLoadingApps = {};
   final Map<String, Map<String, dynamic>> _appPrices = {};
 
@@ -327,7 +329,7 @@ class _AgentMemberPageState extends State<AgentMemberPage> {
                 : Column(
                     children: [
                       AgentAppSearchBar(
-                          controller: _appSearchCtrl, label: '搜索应用名称'),
+                          controller: _appSearchCtrl, label: '搜索应用名称', onSearch: () => FocusScope.of(context).unfocus()),
                       Expanded(
                         child: _filteredApps.isEmpty
                             ? ListView(
@@ -564,6 +566,7 @@ class _MemberCodeList extends StatefulWidget {
 }
 
 class _MemberCodeListState extends State<_MemberCodeList> {
+  final Set<String> _expandedCards = {};
   final List<Map<String, dynamic>> _list = [];
   final Set<String> _selected = {};
   int _total = 0;
@@ -790,7 +793,7 @@ class _MemberCodeListState extends State<_MemberCodeList> {
     final id = (item['id'] ?? '').toString();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AppDialog(
         title: const Text('删除'),
         content: Text('确定删除「${item['card']}」吗？'),
         actions: [
@@ -1019,21 +1022,9 @@ class _MemberCodeListState extends State<_MemberCodeList> {
             ],
           ),
           const SizedBox(height: 8),
-          // 筛选：卡密类型 + 卡密状态（与网页端一致）
+          // 筛选：卡密状态（注册码无卡密类型字段）
           Row(
             children: [
-              Expanded(
-                child: _filterDropdown(
-                  value: _cardType,
-                  items: kCardTypeOptions,
-                  onChanged: (v) {
-                    if (v == null || v == _cardType) return;
-                    _cardType = v;
-                    _onFilterChanged();
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
               Expanded(
                 child: _filterDropdown(
                   value: _cardDisable,
@@ -1237,11 +1228,13 @@ class _MemberCodeListState extends State<_MemberCodeList> {
   Widget _buildCardItem(Map<String, dynamic> item) {
     final id = (item['id'] ?? '').toString();
     final isSelected = _selected.contains(id);
+    final expanded = _expandedCards.contains(id);
     final isDisable = (item['isDisable'] ?? 0) == 1;
     final isUsed = (item['isUsed'] ?? 0) == 1;
     final type = int.tryParse((item['type'] ?? -1).toString()) ?? -1;
-    final typeLabel =
-        kCardTypeLabels[type] ?? (_isRegister ? '注册码' : '充值码');
+    final typeLabel = _isRegister
+        ? '注册码'
+        : (kCardTypeLabels[type] ?? '充值码');
     return GlassCard(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       padding: const EdgeInsets.all(14),
@@ -1298,18 +1291,39 @@ class _MemberCodeListState extends State<_MemberCodeList> {
                       size: 18, color: AppColors.danger),
                 ),
               ),
+              const SizedBox(width: 4),
+              InkWell(
+                onTap: () => setState(() {
+                  if (expanded) {
+                    _expandedCards.remove(id);
+                  } else {
+                    _expandedCards.add(id);
+                  }
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                    size: 20,
+                    color: AppColors.textLight,
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 14,
-            runSpacing: 4,
-            children: [
-              _meta('创建时间', item['createTime']),
-              _meta('使用时间', item['useTime'] ?? item['use_time']),
-              _meta('创建者ID', item['creatorId'] ?? item['userId'] ?? item['uid']),
-            ],
-          ),
+          if (expanded) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 14,
+              runSpacing: 4,
+              children: [
+                _meta('创建时间', item['createTime']),
+                _meta('使用时间', item['usedTime'] ?? item['useTime'] ?? item['use_time']),
+                if (item['mark'] != null && '${item['mark']}'.isNotEmpty)
+                  _meta('备注', item['mark']),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1319,9 +1333,13 @@ class _MemberCodeListState extends State<_MemberCodeList> {
     final s = value == null || '$value'.isEmpty || '$value' == 'null'
         ? '--'
         : '$value';
-    return Text(
-      '$label：$s',
-      style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: Text(
+        '$label：$s',
+        softWrap: true,
+        style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+      ),
     );
   }
 }
@@ -1371,7 +1389,7 @@ class _AddCodeDialogState extends State<_AddCodeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog(
       title: Text(widget.title),
       content: SingleChildScrollView(
         child: Column(
